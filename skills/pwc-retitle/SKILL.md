@@ -24,4 +24,6 @@ relaunches a plain `claude` without `--name`, so the session comes back unnamed.
 4. **codex / opencode:** `rename_command` is `null`. These harnesses have no session
    name; only the tab title applies. Say that and stop.
 
+The command restores the worker name saved at dispatch. For older tasks, it uses the task title and key.
+
 Never invent a name; use what the command printed.

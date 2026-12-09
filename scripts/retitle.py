@@ -53,7 +53,7 @@ def worker_identity(workspace: str, task_id: str) -> dict:
     if out.returncode != 0:
         fail(f"cannot read task {task_id!r}: {out.stderr.strip() or out.stdout.strip()}")
     task = json.loads(out.stdout)["task"]
-    return {"base": task_id, "harness": task.get("harness") or "claude",
+    return {"base": task.get("worker_name") or f"{task['title']} ({task_id})", "harness": task.get("harness") or "claude",
             "model": task.get("model")}
 
 
@@ -62,7 +62,7 @@ def compute(*, workspace: str, task: str | None, harness: str | None,
     if task:
         ident = worker_identity(workspace, task)
         base = ident["base"]
-        session = spawn.session_name(base)
+        session = base
         harness = harness or ident["harness"]
         model = model or ident["model"]
     else:
@@ -74,6 +74,8 @@ def compute(*, workspace: str, task: str | None, harness: str | None,
             model, _ = coord.pick_model(harness)
     title = spawn.tab_title(name=base if not task else None, task=base,
                             harness=harness, model=model)
+    if task and spawn.workspace_launcher(workspace) in ("t3", "orca"):
+        title = base
     # Workers are titled `<task> [runner]` (no machine prefix); the coordinator is
     # titled with its full name, as `pwc coord` does.
     rename = f"/rename {session}" if harness == "claude" else None
