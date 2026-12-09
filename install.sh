@@ -41,7 +41,7 @@ python3 "$PWC_SRC/scripts/taskdb.py" --workspace "$WS" init
 python3 "$PWC_SRC/scripts/claude_md.py" --target "$WS/CLAUDE.md" --prefix "$CHOICE"
 
 echo "pwc: installed"
-echo "     skills:          $CHOICE names in ~/.agents/skills and ~/.claude/skills"
+echo "     skills:          $CHOICE names in ~/.agents/skills, ~/.claude/skills and ~/.cursor/skills"
 echo "     cli:              $BIN_DIR/pwc"
 echo "     task database:    $WS/.pwc/taskdb.db"
 echo "     CLAUDE.md:        PWC section added to $WS/CLAUDE.md"

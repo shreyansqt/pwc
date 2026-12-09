@@ -253,6 +253,7 @@ choice. Restart agent sessions after switching. Run the installer after pulling
 changes to refresh the installed copies. The installer stops when an unrelated
 skill occupies a required name.
 
-PWC installs skills in `~/.agents/skills` and `~/.claude/skills`. These locations
-support Codex, Claude Code, OpenCode, Cursor, and their T3 Code integrations.
+PWC installs skills in `~/.agents/skills`, `~/.claude/skills`, and
+`~/.cursor/skills`. These locations support Codex, Claude Code, OpenCode, Cursor,
+and their T3 Code integrations.
 Cursor cloud agents may need a separate installation in their own environment.
