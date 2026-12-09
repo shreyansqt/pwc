@@ -25,7 +25,7 @@ from _common import (READ_OPS, days_ago_iso, emit, fail, multi_workspace_fail,
 # Columns surfaced in the always-loaded summary (the index tier). Deliberately
 # small — one status line's worth per task.
 _SUMMARY_COLS = (
-    "id, type, title, status, priority, parked, parked_reason, "
+    "id, type, title, status, snoozed_until, priority, parked, parked_reason, "
     "archived_at, workdir, session_id, harness, model, runhost, last_event_at"
 )
 
@@ -103,6 +103,12 @@ def cmd_summary(args):
     `--archived` shows ONLY archived tasks (the off-board set) — archived tasks never
     appear in the default or `--all` board."""
     conn = pwc_db.connect(args.workspace)
+    with conn:
+        now = now_iso()
+        rows = conn.execute("SELECT id FROM tasks WHERE status = 'snoozed' AND snoozed_until IS NOT NULL AND julianday(snoozed_until) <= julianday(?)", (now,)).fetchall()
+        for row in rows:
+            conn.execute("UPDATE tasks SET status = 'pending', snoozed_until = NULL, updated_at = ? WHERE id = ?", (now, row["id"]))
+            _insert_event(conn, task_id=row["id"], source="system", kind="status", detail="snooze expired; status -> pending", at=now)
     params = []
     if args.archived:
         # The off-board set: only archived tasks, whatever their status.
@@ -157,7 +163,7 @@ def cmd_stale(args):
     cutoff = days_ago_iso(args.threshold_days)
     rows = conn.execute(
         f"SELECT {_SUMMARY_COLS} FROM tasks "
-        "WHERE status != 'done' AND parked = 0 AND archived_at IS NULL "
+        "WHERE status NOT IN ('done', 'snoozed') AND parked = 0 AND archived_at IS NULL "
         "  AND COALESCE(last_event_at, created_at) < ? "
         "ORDER BY COALESCE(last_event_at, created_at)",
         (cutoff,),
@@ -264,15 +270,24 @@ def cmd_update_task(args):
     with conn:
         old = _require_task(conn, args.task)
         tid = old["id"]  # canonical
+        if args.snoozed_until:
+            if (args.status or old["status"]) != "snoozed":
+                fail("--snoozed-until requires snoozed status")
+            if not args.snoozed_until.endswith("Z") or conn.execute("SELECT julianday(?)", (args.snoozed_until,)).fetchone()[0] is None:
+                fail("--snoozed-until must be an ISO8601 UTC timestamp")
         sets, params, changes = [], [], []
         for field in ("title", "status", "priority", "notes", "parked_reason",
-                      "workdir", "harness", "model", "runhost"):
+                      "workdir", "harness", "model", "runhost", "snoozed_until"):
             val = getattr(args, field)
             if val is not None:
                 sets.append(f"{field} = ?")
                 params.append(val)
                 if old[field] != val:
                     changes.append(f"{field}: {old[field]!r} -> {val!r}")
+        if args.status == "snoozed" and not args.snoozed_until and not old["snoozed_until"]:
+            fail("snoozed status requires --snoozed-until")
+        if args.status and args.status != "snoozed":
+            sets.append("snoozed_until = NULL")
         if args.parked is not None:
             sets.append("parked = ?")
             params.append(1 if args.parked else 0)
@@ -323,11 +338,13 @@ def cmd_log_event(args):
         tid = _require_task(conn, args.task)["id"] if args.task else None
         if args.set_status and tid is None:
             fail("log-event --set-status requires --task")
+        if args.set_status == "snoozed":
+            fail("use update-task with --snoozed-until to snooze")
         eid = _insert_event(conn, task_id=tid, source=args.source,
                             kind=args.kind, detail=args.detail)
         if args.set_status and tid is not None:
             conn.execute(
-                "UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?",
+                "UPDATE tasks SET status = ?, snoozed_until = NULL, updated_at = ? WHERE id = ?",
                 (args.set_status, now_iso(), tid),
             )
             row = conn.execute("SELECT * FROM tasks WHERE id = ?", (tid,)).fetchone()
@@ -795,6 +812,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--task", required=True)
     s.add_argument("--title")
     s.add_argument("--status")
+    s.add_argument("--snoozed-until", help="UTC ISO8601 wake time")
     s.add_argument("--priority", type=int)
     s.add_argument("--notes")
     s.add_argument("--workdir")

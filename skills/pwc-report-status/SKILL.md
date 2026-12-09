@@ -45,7 +45,7 @@ they have finished or hit a blocker they cannot clear.
 
 1. **Pick the kind** — for the status-bearing ones, *also* pass `--set-status` with
    the same value so the task's status field moves (not just the event log). There are
-   exactly **four** statuses: `pending` / `in-progress` / `blocked` / `done`.
+   five statuses: `pending` / `in-progress` / `blocked` / `snoozed` / `done`. Use `/pwc-snooze` to set a snooze date and update the T3 thread.
    - `in-progress` — you've started and are actively working it.
      → `--set-status in-progress`
    - `blocked` — can't proceed *and you still own the next step once unblocked*:
