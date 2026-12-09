@@ -636,6 +636,7 @@ grouped rendering.
    pending / 🟢 in-progress / ⛔ blocked), the task's `Dir` (its `workdir`: a repo name,
    `/` for the workspace root when empty, `—` when unset), and a short identifying Desc
    per task; then a
+   **separate "💤 Snoozed" table** (`ID | Desc | Until`) for `snoozed` rows, with `snoozed_until` in the user’s local time; then a
    **separate small "✅ Recently finished" table** for the ~2-day `done` set
    (`# | ID | Desc`). The point is that a find-work pass changes the board (new tasks,
    raised priorities, linked threads), so the user should see where everything now

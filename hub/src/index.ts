@@ -24,6 +24,7 @@ interface TaskRow {
 	type: string;
 	title: string;
 	status: string;
+	snoozed_until: string | null;
 	priority: number | null;
 	notes: string | null;
 	parked: number;
@@ -45,6 +46,7 @@ interface SummaryRow {
 	type: string;
 	title: string;
 	status: string;
+	snoozed_until: string | null;
 	priority: number | null;
 	parked: number;
 	parked_reason: string | null;
@@ -79,7 +81,7 @@ interface EventRow {
 // The always-loaded summary columns (the index tier) — mirrors taskdb.py's
 // _SUMMARY_COLS.
 const SUMMARY_COLS =
-	'id, type, title, status, priority, parked, parked_reason, ' +
+	'id, type, title, status, snoozed_until, priority, parked, parked_reason, ' +
 	'archived_at, workdir, session_id, harness, model, runhost, last_event_at';
 
 // ── errors ─────────────────────────────────────────────────────────────────
@@ -198,6 +200,7 @@ interface AddTaskBody {
 }
 interface UpdateTaskBody {
 	task: string;
+	snoozed_until?: string | null;
 	title?: string | null;
 	status?: string | null;
 	priority?: number | null;
@@ -266,6 +269,11 @@ function omitWorkspace<T extends Record<string, unknown>>(row: T): Omit<T, 'work
 // ── ops ──────────────────────────────────────────────────────────────────--
 
 async function opSummary(db: D1Database, workspace: string, body: Partial<SummaryBody>): Promise<SummaryRow[]> {
+	const now = nowIso();
+	await db.batch([
+		db.prepare("INSERT INTO events (workspace, task_id, at, source, kind, detail) SELECT workspace, id, ?, 'system', 'status', 'snooze expired; status -> pending' FROM tasks WHERE workspace = ? AND status = 'snoozed' AND snoozed_until IS NOT NULL AND julianday(snoozed_until) <= julianday(?)").bind(now, workspace, now),
+		db.prepare("UPDATE tasks SET status = 'pending', snoozed_until = NULL, updated_at = ?, last_event_at = ? WHERE workspace = ? AND status = 'snoozed' AND snoozed_until IS NOT NULL AND julianday(snoozed_until) <= julianday(?)").bind(now, now, workspace, now),
+	]);
 	let where: string;
 	const params: unknown[] = [workspace];
 	if (body.archived) {
@@ -324,7 +332,7 @@ async function opStale(db: D1Database, workspace: string, body: Partial<Threshol
 	const { results } = await db
 		.prepare(
 			`SELECT ${SUMMARY_COLS} FROM tasks ` +
-				"WHERE workspace = ? AND status != 'done' AND parked = 0 AND archived_at IS NULL " +
+				"WHERE workspace = ? AND status NOT IN ('done', 'snoozed') AND parked = 0 AND archived_at IS NULL " +
 				'  AND COALESCE(last_event_at, created_at) < ? ' +
 				'ORDER BY COALESCE(last_event_at, created_at)'
 		)
@@ -445,12 +453,16 @@ async function opAddTask(db: D1Database, workspace: string, body: Partial<AddTas
 	return omitWorkspace(row as unknown as Record<string, unknown>);
 }
 
-const UPDATE_TASK_FIELDS = ['title', 'status', 'priority', 'notes', 'parked_reason', 'workdir', 'harness', 'model', 'runhost'] as const;
+const UPDATE_TASK_FIELDS = ['title', 'status', 'priority', 'notes', 'parked_reason', 'workdir', 'harness', 'model', 'runhost', 'snoozed_until'] as const;
 
 async function opUpdateTask(db: D1Database, workspace: string, body: Partial<UpdateTaskBody>) {
 	if (!body.task) fail('update-task: task is required');
 	const old = await requireTask(db, workspace, body.task);
 	const tid = old.id;
+	if (body.snoozed_until) {
+		if ((body.status ?? old.status) !== 'snoozed') fail('--snoozed-until requires snoozed status');
+		if (!body.snoozed_until.endsWith('Z') || !Number.isFinite(Date.parse(body.snoozed_until))) fail('--snoozed-until must be an ISO8601 UTC timestamp');
+	}
 	const sets: string[] = [];
 	const params: unknown[] = [];
 	const changes: string[] = [];
@@ -465,6 +477,8 @@ async function opUpdateTask(db: D1Database, workspace: string, body: Partial<Upd
 			}
 		}
 	}
+	if (body.status === 'snoozed' && !body.snoozed_until && !old.snoozed_until) fail('snoozed status requires --snoozed-until');
+	if (body.status && body.status !== 'snoozed') sets.push('snoozed_until = NULL');
 	if (body.parked !== undefined && body.parked !== null) {
 		sets.push('parked = ?');
 		params.push(body.parked ? 1 : 0);
@@ -532,6 +546,7 @@ async function opLogEvent(db: D1Database, workspace: string, body: Partial<LogEv
 		tid = (await requireTask(db, workspace, body.task)).id;
 	}
 	if (body.set_status && tid === null) fail('log-event --set-status requires --task');
+	if (body.set_status === 'snoozed') fail('use update-task with --snoozed-until to snooze');
 
 	const ts = nowIso();
 	const statements: D1PreparedStatement[] = [
@@ -544,7 +559,7 @@ async function opLogEvent(db: D1Database, workspace: string, body: Partial<LogEv
 	}
 	if (body.set_status && tid !== null) {
 		statements.push(
-			db.prepare('UPDATE tasks SET status = ?, updated_at = ? WHERE workspace = ? AND id = ?').bind(body.set_status, nowIso(), workspace, tid)
+			db.prepare('UPDATE tasks SET status = ?, snoozed_until = NULL, updated_at = ? WHERE workspace = ? AND id = ?').bind(body.set_status, nowIso(), workspace, tid)
 		);
 	}
 	const results = await db.batch(statements);

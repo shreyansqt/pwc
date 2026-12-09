@@ -19,6 +19,8 @@ wrangler d1 create pwc-hub                                    # note the printed
 # paste that id into wrangler.jsonc's d1_databases[0].database_id
 wrangler d1 execute pwc-hub --remote --file=schema.sql         # apply the schema
 # An existing database does not pick up new columns from CREATE IF NOT EXISTS.
+# For an existing hub, apply the snooze column once:
+#   wrangler d1 execute pwc-hub --remote --file=../pwc/hub/migrations/0001_snoozed_until.sql
 # After pulling a task_sessions change:
 #   wrangler d1 execute pwc-hub --remote --command "ALTER TABLE task_sessions ADD COLUMN cwd TEXT"
 wrangler secret put PWC_TOKEN                                  # bearer token every caller must send

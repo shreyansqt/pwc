@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   type          TEXT NOT NULL,                 -- jira|pr-review|slack|email|doc|local|...
   title         TEXT NOT NULL,                 -- short description
   status        TEXT NOT NULL DEFAULT 'active',-- active|blocked|awaiting-review|done|gone|...
+  snoozed_until TEXT,                          -- ISO8601 UTC wake time
   priority      INTEGER,                       -- nullable; lower = higher priority
   notes         TEXT,                          -- freeform private notes (detail tier)
   parked        INTEGER NOT NULL DEFAULT 0,    -- 1 = explicitly parked; exempt from staleness sweep

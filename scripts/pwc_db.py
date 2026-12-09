@@ -81,6 +81,8 @@ def _migrate(conn) -> None:
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(tasks)")}
     if not cols:
         return  # init() applies schema.sql before the columns exist
+    if "snoozed_until" not in cols:
+        conn.execute("ALTER TABLE tasks ADD COLUMN snoozed_until TEXT")
     if "archived_at" not in cols:
         conn.execute("ALTER TABLE tasks ADD COLUMN archived_at TEXT")
     conn.execute(

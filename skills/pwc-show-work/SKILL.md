@@ -253,6 +253,7 @@ On startup:
    dump raw JSON.
    - The **main table** holds only the **active work**: `pending`, `in-progress`, and
      `blocked` rows. **`done` rows are NOT in the main table.**
+   - Render a separate **💤 Snoozed** table with `ID | Desc | Until` for every `snoozed` row. Show `snoozed_until` in the user’s local time. Omit the table when empty. `pwc summary` returns expired snoozes to pending before the board renders.
    - Below it, render a **separate, smaller "✅ Recently finished" table** for the
      `done` tasks in the ~2-day window (columns `# | ID | Desc`). Keep it visually
      distinct and after the main board — it's a recap of what just closed, not a to-do.
