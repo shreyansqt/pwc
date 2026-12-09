@@ -18,7 +18,8 @@ def main():
     config = args.home / '.config' / 'pwc' / 'skills.json'
     previous = json.loads(config.read_text()).get('prefix') if config.exists() else None
     choice = args.prefix or previous or 'pwc'
-    roots = [args.home / '.agents' / 'skills', args.home / '.claude' / 'skills']
+    roots = [args.home / '.agents' / 'skills', args.home / '.claude' / 'skills',
+             args.home / '.cursor' / 'skills']
     def owned(path):
         if path.is_symlink():
             return path.resolve() in [(SOURCE / 'skills' / name).resolve() for name in NAMES]
