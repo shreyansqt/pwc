@@ -37,6 +37,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shlex
 import sys
@@ -53,6 +54,16 @@ COORD_DOMAINS = ("research-writing", "ops-comms")
 DEFAULT_HARNESS = "claude"
 DEFAULT_NAME = "PWC"   # shown as "<machine> · PWC · <workspace>"
 DEFAULT_PROMPT = "/pwc-show-work"
+
+
+def default_prompt() -> str:
+    config = Path.home() / ".config" / "pwc" / "skills.json"
+    try:
+        if json.loads(config.read_text()).get("prefix") == "short":
+            return "/show-work"
+    except (OSError, ValueError, AttributeError):
+        pass
+    return DEFAULT_PROMPT
 
 
 def fail(msg: str) -> None:
@@ -164,7 +175,7 @@ def main(argv=None):
     ap.add_argument("--model", help="override the table-derived coordinator model")
     ap.add_argument("--workspace", help="where to run (default: cwd)")
     ap.add_argument("--name", help="session display name (default: '<machine> · PWC · <workspace>')")
-    ap.add_argument("--prompt", default=DEFAULT_PROMPT,
+    ap.add_argument("--prompt", default=default_prompt(),
                     help=f"seed prompt (default: {DEFAULT_PROMPT!r}; empty string for none)")
     ap.add_argument("--print-command", action="store_true",
                     help="print the launch command and exit; do not exec")

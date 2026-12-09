@@ -242,3 +242,17 @@ v1, built in phases and dogfooded against the `acme` workspace. Two behaviors ar
 deferred by design (the data/queries exist; the decision logic is learned from real
 cases): **reconciliation conflict rules** and **new-task new-vs-update matching**.
 See the build journal in [`docs/journal.md`](docs/journal.md).
+
+### Choose skill names
+
+PWC installs names with the `pwc-` prefix by default. To switch the names, run
+`./install.sh /path/to/workspace short` for short names, or
+`./install.sh /path/to/workspace pwc` for prefixed names. You can also ask the
+coordinator to switch them. Reinstall without a second argument to keep the last
+choice. Restart agent sessions after switching. Run the installer after pulling
+changes to refresh the installed copies. The installer stops when an unrelated
+skill occupies a required name.
+
+PWC installs skills in `~/.agents/skills` and `~/.claude/skills`. These locations
+support Codex, Claude Code, OpenCode, Cursor, and their T3 Code integrations.
+Cursor cloud agents may need a separate installation in their own environment.

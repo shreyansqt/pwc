@@ -24,9 +24,14 @@ _SECTION = Path(__file__).resolve().parent.parent / "claude-md-section.md"
 def main(argv=None):
     p = argparse.ArgumentParser(prog="claude_md.py", description=__doc__)
     p.add_argument("--target", required=True, help="path to the workspace CLAUDE.md")
+    p.add_argument("--prefix", choices=("pwc", "short"), default="pwc")
     args = p.parse_args(argv)
 
     section = _SECTION.read_text().strip("\n")
+    if args.prefix == "short":
+        names = [path.name for path in (_SECTION.parent / "skills").glob("pwc-*") if (path / "SKILL.md").is_file()]
+        for name in names:
+            section = section.replace("/" + name, "/" + name.removeprefix("pwc-"))
     target = Path(args.target)
     existing = target.read_text() if target.exists() else ""
 

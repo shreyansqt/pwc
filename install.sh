@@ -1,36 +1,23 @@
 #!/bin/zsh
-# Install PWC. Two parts:
-#   1. Skills go GLOBAL (~/.claude/skills/) so every Claude Code session sees them —
-#      coordinator and spawned workers alike (workers run in a repo, not the
-#      workspace root, so workspace-local skills wouldn't resolve for them).
-#   2. The task database is per-workspace at <workspace>/.pwc/taskdb.db.
-#
-# Usage:
-#   ./install.sh [workspace-dir]      # default: ~/workspaces/acme
-#
-# Re-running is safe (idempotent): symlinks are refreshed; the DB is created only if
-# absent. PWC source stays here; the skill symlinks point back at it, so `git pull`
-# in this repo upgrades every session at once.
+# Install PWC skills and the workspace database.
+# Usage: ./install.sh <workspace-dir> [pwc|short]
+# The naming choice defaults to pwc and persists across reinstalls.
+# Reinstall after updating this repository to refresh the skill copies.
 
 set -euo pipefail
 
 PWC_SRC="$(cd "$(dirname "$0")" && pwd)"
-WS="${1:-~/workspaces/acme}"
-
+WS="${1:-$HOME/workspaces/acme}"
+PREFIX="${2:-}"
 if [[ ! -d "$WS" ]]; then
   echo "pwc: workspace does not exist: $WS" >&2
   exit 1
 fi
-
-SKILLS=(pwc-setup-workspace pwc-find-work pwc-show-work pwc-show-task pwc-pick-work pwc-start-work pwc-report-status pwc-retitle pwc-triage pwc-done)
-GLOBAL_SKILLS="$HOME/.claude/skills"
-
-# 1. Global skills — visible from any cwd (so workers in a repo can resolve them).
-mkdir -p "$GLOBAL_SKILLS"
-for skill in "${SKILLS[@]}"; do
-  ln -sfn "$PWC_SRC/skills/$skill" "$GLOBAL_SKILLS/$skill"
-  echo "linked $skill -> $GLOBAL_SKILLS/$skill"
-done
+if [[ -n "$PREFIX" ]]; then
+  CHOICE="$(python3 "$PWC_SRC/scripts/install_skills.py" --prefix "$PREFIX")"
+else
+  CHOICE="$(python3 "$PWC_SRC/scripts/install_skills.py")"
+fi
 
 # 1b. The pwc CLI — one named command for the whole deterministic mechanism, on
 #     PATH so the coordinator AND any worker (whatever harness, whatever cwd) can
@@ -51,11 +38,11 @@ python3 "$PWC_SRC/scripts/taskdb.py" --workspace "$WS" init
 # 3. Splice the PWC section into the workspace CLAUDE.md so every session there
 #    knows PWC is set up (and the coordinator opens with /pwc-show-work). Idempotent;
 #    leaves any existing CLAUDE.md content untouched.
-python3 "$PWC_SRC/scripts/claude_md.py" --target "$WS/CLAUDE.md"
+python3 "$PWC_SRC/scripts/claude_md.py" --target "$WS/CLAUDE.md" --prefix "$CHOICE"
 
 echo "pwc: installed"
-echo "     skills (global): ${SKILLS[*]}  ->  $GLOBAL_SKILLS"
+echo "     skills:          $CHOICE names in ~/.agents/skills and ~/.claude/skills"
 echo "     cli:              $BIN_DIR/pwc"
 echo "     task database:    $WS/.pwc/taskdb.db"
 echo "     CLAUDE.md:        PWC section added to $WS/CLAUDE.md"
-echo "     run /pwc-show-work in a Claude Code session started in $WS"
+echo "     run $([[ "$CHOICE" == pwc ]] && echo /pwc-show-work || echo /show-work) in $WS"
