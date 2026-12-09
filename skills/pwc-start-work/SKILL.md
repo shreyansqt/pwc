@@ -76,7 +76,7 @@ of the way.
   the substance.
 - `pwc worker-status --session-ids <uuid>` — whether the task's existing
   session (if any) is currently running.
-- `pwc spawn --task <id> --cwd <dir> [--ssh <target> --runhost <name>] --session-id <uuid> [--resume] [--prompt -] [--name "<id> · <gist>"]`
+- `pwc spawn --task <id> --cwd <dir> [--ssh <target> --runhost <name>] --session-id <uuid> [--resume] [--prompt -] [--name "<topic> (<id>)"]`
   — open the worker tab and launch the task's harness. Spawn DECIDES the
   harness/model itself, in this order: the session's own harness on `--resume`; a
   pin on the task record; otherwise `pwc route` on the saved profile with live quota
@@ -362,9 +362,7 @@ of the way.
     session itself (via the harness's server API) and returns the minted id; **record
     the result's `session_id`, never one you generated**. Do NOT pass `--harness` or
     `--model` — spawn reads them from the task record. Pipe the seed via `--prompt
-    -`. Pass a scannable `--name "<id> · <short gist>"` — the id plus a 3–5 word gist
-    from the title (e.g. `SMT-677 · BO auth review`, `slack-ocr · OCR income
-    prefill`).
+    -`. Pass `--name "<topic> (<id>)"`. Choose 3–4 short, plain words that make the topic easy to recognise. For example: `Login moves to smarta-accounts (SMT-1577)`.
 
    `pwc spawn` opens the worker tab and launches claude with the
    seed as its positional prompt, so claude **auto-submits the seed on startup** — the
@@ -379,7 +377,8 @@ of the way.
 
 6. **Record it, then tell the user how to start the worker.** Right after dispatch,
    run `pwc set-session --task <id> --session-id <result.session_id> --workdir <dir>
-   --cwd <result.cwd> --harness <result.harness> --model <result.model>`
+   --cwd <result.cwd> --harness <result.harness> --model <result.model>
+   --name <result.worker_name>`
    (writes the session id and a `dispatched` event, so the task is tracked from the
    instant the worker starts) — **only if the spawn result said `session_tracked:
    true`** (true for all current harnesses: claude, opencode, codex, grok,

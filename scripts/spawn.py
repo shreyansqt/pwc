@@ -147,8 +147,8 @@ def machine_label() -> str:
 
 
 def session_name(title: str | None) -> str | None:
-    """`<machine> · <title>`, the Claude session name for a worker."""
-    return f"{machine_label()} · {title}" if title else None
+    """The Claude session name for a worker."""
+    return title or None
 
 
 def _build_claude(*, session_id, resume, cwd, seed_prompt, model, title=None):
@@ -1881,6 +1881,7 @@ def main(argv=None):
     session_id = args.session_id or str(uuid.uuid4())
 
     launcher = args.launcher or workspace_launcher(workspace_root)
+    args.name = args.name or task_row.get("worker_name") or f"{task_row['title']} ({args.task})"
     if launcher == "t3":
         _main_t3(args, harness=harness, model=model, effort=effort, cwd=cwd,
                  seed_prompt=seed_prompt)
@@ -1921,10 +1922,11 @@ def main(argv=None):
     # spawn() types it into the TUI — so it must not be reported as such.
     seed_in_command = bool(seed_prompt) and not needs_submit
 
-    title = tab_title(name=args.name, task=args.task,
-                      harness=harness, model=model)
+    name = args.name or task_row.get("worker_name") or f"{task_row['title']} ({args.task})"
+    title = tab_title(name=name, task=args.task, harness=harness, model=model) if launcher == "iterm2" else name
 
     result = {
+        "worker_name": name,
         "harness": harness,
         "model": model,
         "tab_title": title,
@@ -2012,8 +2014,9 @@ def _main_t3(args, *, harness, model, effort, cwd, seed_prompt):
                 fail(f"the task's session {sid!r} is not a T3 thread, and T3 has not "
                      f"imported it. Import it on T3's Welcome page, or resume it with "
                      f"--launcher iterm2 or orca.")
-    title = tab_title(name=args.name, task=args.task, harness=harness, model=model)
+    title = args.name or args.task
     result = {
+        "worker_name": title,
         "harness": harness,
         "model": model,
         "tab_title": title,

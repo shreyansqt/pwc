@@ -86,7 +86,7 @@ def _migrate(conn) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_tasks_archived ON tasks(archived_at)"
     )
-    for col in ("harness", "model", "runhost"):
+    for col in ("harness", "model", "runhost", "worker_name"):
         if col not in cols:
             conn.execute(f"ALTER TABLE tasks ADD COLUMN {col} TEXT")
     # task_sessions is created by schema.sql on init. An existing database keeps

@@ -352,6 +352,9 @@ def cmd_set_session(args):
         ts = now_iso()
         sets = ["session_id = ?", "updated_at = ?"]
         params = [args.session_id, ts]
+        if args.name is not None:
+            sets.append("worker_name = ?")
+            params.append(args.name)
         if args.workdir is not None:
             sets.append("workdir = ?")
             params.append(args.workdir)
@@ -824,6 +827,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("set-session")
     s.add_argument("--task", required=True)
     s.add_argument("--session-id", required=True)
+    s.add_argument("--name", help="worker display name from spawn")
     s.add_argument("--workdir")
     s.add_argument("--harness", help="what ran it (defaults to the task's harness)")
     s.add_argument("--model", help="what it was dispatched with (defaults to the task's)")

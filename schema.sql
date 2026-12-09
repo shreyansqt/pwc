@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS tasks (
                                                -- (finished): archiving hides a task while PRESERVING its
                                                -- real status, and records WHEN it left. Surfaced only
                                                -- via summary --archived.
+  worker_name   TEXT,                          -- chosen worker display name
   session_id    TEXT,                          -- the session to RESUME NEXT (the most recent one).
                                                -- A convenience pointer, NOT the provenance record —
                                                -- task_sessions holds every session that ever ran this
