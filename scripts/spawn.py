@@ -1860,6 +1860,11 @@ def main(argv=None):
     task_row = _load_task_row(workspace_root, args.task)
     if task_row is None:
         fail(f"no task {args.task!r} in workspace {workspace_root}")
+    if args.resume and not args.session_id:
+        args.session_id = task_row.get("session_id")
+        if not args.session_id:
+            fail(f"--resume: task {args.task!r} has no recorded session; "
+                 "pass --session-id or start a new worker without --resume")
 
     seed_prompt = None
     if args.prompt_file:

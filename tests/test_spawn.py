@@ -739,6 +739,26 @@ def test_resume_uses_the_harness_that_ran_the_session(ws, tmp_path):
     assert "-i continue" in result["command"]
 
 
+def test_resume_uses_task_session_when_id_is_omitted(ws):
+    ws.add_task("resume-latest")
+    sid = "11111111-2222-3333-4444-555555555555"
+    _run_taskdb(str(ws.root), "set-session", "--task", "resume-latest",
+                "--session-id", sid, "--harness", "agy", "--model", "gemini-x")
+    rc, out, err = _run(str(SPAWN), "--task", "resume-latest", "--cwd",
+                        str(ws.root / "workdir"), "--resume", "--dry-run")
+    assert rc == 0, err
+    assert json.loads(out)["session_id"] == sid
+    assert f"--conversation {sid}" in json.loads(out)["command"]
+
+
+def test_resume_without_recorded_session_refuses(ws):
+    ws.add_task("no-session", harness="agy", model="gemini-x")
+    rc, _, err = _run(str(SPAWN), "--task", "no-session", "--cwd",
+                      str(ws.root / "workdir"), "--resume", "--dry-run")
+    assert rc != 0
+    assert "no recorded session" in err
+
+
 def test_resume_without_known_harness_refuses(ws, tmp_path):
     env = _routing_env(tmp_path, [_row("claude/opus", "claude", "opus")])
     ws.add_task("lost")
