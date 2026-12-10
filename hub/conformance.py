@@ -43,8 +43,10 @@ SEQUENCE: list[list[str]] = [
     ["log-event", "--task", "CONF-1", "--source", "worker", "--kind", "status",
      "--detail", "blocked on X", "--set-status", "blocked"],
     ["update-task", "--task", "CONF-1", "--status", "in-progress", "--priority", "2"],
+    ["sessions", "--task", "CONF-1"],
     ["set-session", "--task", "CONF-1",
-     "--session-id", "00000000-conf-4mce-0000-000000000001", "--workdir", "repo-a"],
+     "--session-id", "00000000-conf-4mce-0000-000000000001", "--workdir", "repo-a", "--cwd", "/tmp/pwc-conformance"],
+    ["sessions", "--task", "CONF-1"],
     ["find-session", "--session-id", "00000000-conf-4mce-0000-000000000001"],
     ["clear-session", "--task", "CONF-1"],
     ["promote", "--task", "reply-to-conformance-thread", "--new-id", "CONF-9"],
@@ -136,7 +138,7 @@ def main() -> int:
         rc_h, out_h = run_op(hub_ws, op_args)
         label = " ".join(op_args[:3])
         op = op_args[0]
-        if (rc_l != rc_h) or (normalize(out_l, op) != normalize(out_h, op)):
+        if rc_l != 0 or rc_h != 0 or (normalize(out_l, op) != normalize(out_h, op)):
             failures += 1
             print(f"✗ DIVERGENCE: {label}")
             print(f"  local (rc {rc_l}): {json.dumps(normalize(out_l, op), default=str)[:400]}")
