@@ -24,8 +24,17 @@ wrangler d1 execute pwc-hub --remote --file=schema.sql         # apply the schem
 # After pulling a task_sessions change:
 #   wrangler d1 execute pwc-hub --remote --command "ALTER TABLE task_sessions ADD COLUMN cwd TEXT"
 wrangler secret put PWC_TOKEN                                  # bearer token every caller must send
+# Check existing columns before deploying source that uses them:
+wrangler d1 execute pwc-hub --remote --command "PRAGMA table_info(task_sessions)"
+# Confirm `cwd` is present. Apply the migration above if it is missing.
 wrangler deploy
+# Check a real task that already exists, in each workspace:
+pwc sessions --task <task-id>
 ```
+
+Run `hub/conformance.py` against an empty hub workspace before releasing a hub
+change. It checks `sessions` before and after a session is recorded, including
+its working directory. Do not use a workspace with real tasks.
 
 ## API surface
 
