@@ -20,7 +20,9 @@ PWC_DB = SCRIPTS / "pwc_db.py"
 _COMMON = SCRIPTS / "_common.py"
 
 PYTHON = sys.executable
-ENV = {**os.environ, "PYTHONPATH": str(SCRIPTS)}
+# PWC_CONFIG_DIR keeps the user's real ~/.config/pwc (e.g. seed-preamble.md) out.
+ENV = {**os.environ, "PYTHONPATH": str(SCRIPTS),
+       "PWC_CONFIG_DIR": tempfile.mkdtemp(prefix="pwc-test-cfg-")}
 
 sys.path.insert(0, str(SCRIPTS))
 import spawn as spawn_module  # noqa: E402
@@ -1077,3 +1079,16 @@ def test_main_t3_live_launch_carries_the_option(monkeypatch, capsys):
     assert calls[0][-2:] == ["--option", "reasoningEffort=medium"]
     assert out["effort_applied"] == "medium"
     assert out["t3_thread"] == "thr-1"
+
+
+# ── an opt-in user preamble prefixes every seed ───────────────────────────────
+def test_seed_preamble_is_opt_in_and_prefixes_once(tmp_path):
+    import spawn
+    missing = tmp_path / "none.md"
+    assert spawn.with_seed_preamble("do the task", missing) == "do the task"
+    f = tmp_path / "seed-preamble.md"
+    f.write_text("Load my style skill.\n")
+    out = spawn.with_seed_preamble("do the task", f)
+    assert out == "Load my style skill.\n\ndo the task"
+    assert spawn.with_seed_preamble(out, f) == out
+    assert spawn.with_seed_preamble(None, f) is None
