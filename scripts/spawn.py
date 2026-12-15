@@ -1222,6 +1222,32 @@ def stored_skills_from_events(events: list[dict], task_id: str) -> list[str] | N
     return None
 
 
+
+
+def seed_preamble(path=None):
+    """The user's fixed seed preamble (<config dir>/seed-preamble.md), or "".
+    Opt-in per user: PWC ships no preamble, so other users see no change."""
+    if path is None:
+        base = os.environ.get("PWC_CONFIG_DIR") or Path.home() / ".config" / "pwc"
+        path = Path(base) / "seed-preamble.md"
+    path = Path(path)
+    try:
+        text = path.read_text().strip()
+    except OSError:
+        return ""
+    return text + "\n\n" if text else ""
+
+
+def with_seed_preamble(seed_prompt, path=None):
+    """Prefix every seed (fresh or resume follow-up) with the user's preamble.
+    A coordinator-written seed can forget a standing rule; this file cannot.
+    Idempotent, so a seed that already carries it is left alone."""
+    pre = seed_preamble(path)
+    if not seed_prompt or not pre or seed_prompt.startswith(pre):
+        return seed_prompt
+    return pre + seed_prompt
+
+
 def enforce_skill_hints(args, task_row, workspace_root, seed_prompt) -> None:
     """Refuse a fresh seed that silently omits the skill that owns the task.
 
@@ -1875,6 +1901,7 @@ def main(argv=None):
         seed_prompt = args.prompt
 
     enforce_skill_hints(args, task_row, workspace_root, seed_prompt)
+    seed_prompt = with_seed_preamble(seed_prompt)
     if not args.dry_run:
         # First spawn of the day: update harnesses and the model list BEFORE
         # routing, so the route sees today's models. Never blocks the spawn.
