@@ -94,6 +94,8 @@ Three parts:
   then `t3 up`. Put `{"launcher": "t3"}` in `<workspace>/.pwc/launcher.json`. Then
   `pwc spawn` starts each worker as a T3 Code thread (`t3 thread start`), which
   the T3 desktop and phone apps show. Archive finished threads in the app.
+  To get a webhook the moment a thread finishes or waits for input (instead of
+  polling), run `t3-notify`: see [docs/t3-notify.md](docs/t3-notify.md).
 - `pgrep` (standard on macOS) — for worker-status checks.
 
 ## Use

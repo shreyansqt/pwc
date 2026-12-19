@@ -1,0 +1,585 @@
+#!/usr/bin/env python3
+"""t3-notify: send a webhook when a T3 Code thread stops running.
+
+T3 Code (the `t3` binary) has no hook or webhook of its own, and the binary is
+a closed download we do not patch. This watcher sits next to it. It reads T3's
+local state database (read-only) a few times a second, derives one status per
+thread, and POSTs a JSON event to every configured URL when a thread leaves
+`running`. A coordinator then learns about a finished or paused worker at once
+and does not need to poll.
+
+Statuses:
+  idle         the thread has no run yet
+  running      a run is queued, starting or running
+  needs-input  a run waits for an answer or an approval
+  completed    the last run finished normally
+  error        the last run failed
+  interrupted  the last run was stopped or cancelled
+
+A webhook fires when the previous status is `running` or `needs-input` and the
+new status is a different status that is not `running`. The event names both
+statuses.
+
+Commands:
+  run     watch forever (what the launchd service does)
+  once    take one snapshot, print the events that would fire, send nothing
+  test    send one synthetic event to every target, and report each answer
+  status  print the config in use (secrets hidden) and the thread count
+
+Config: JSON file, default ~/.config/t3-notify/config.json (override with
+--config or T3_NOTIFY_CONFIG). It holds secrets, so keep it outside git, mode
+600. See docs/t3-notify.md for every key. Environment variables
+T3_NOTIFY_URL, T3_NOTIFY_SECRET and T3_NOTIFY_BEARER define one target without
+a file.
+
+Only the Python standard library is used.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import hmac
+import json
+import os
+import signal
+import socket
+import sqlite3
+import stat
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+EVENT_NAME = "t3.thread.status_changed"
+SCHEMA_VERSION = 1
+
+ACTIVE_RUN = ("queued", "preparing", "starting", "running")
+WAITING_RUN = ("waiting",)
+TERMINAL_MAP = {
+    "completed": "completed",
+    "failed": "error",
+    "interrupted": "interrupted",
+    "cancelled": "interrupted",
+}
+ALL_STATUSES = ("idle", "running", "needs-input", "completed", "error", "interrupted")
+LEAVING = ("running", "needs-input")
+
+# Seconds to wait before attempt 2, 3, 4 after a failed delivery.
+RETRY_DELAYS = (2, 10, 30)
+
+DEFAULT_CONFIG = Path.home() / ".config" / "t3-notify" / "config.json"
+DEFAULT_STATE_DIR = Path.home() / ".local" / "state" / "t3-notify"
+
+
+def log(msg: str) -> None:
+    print(f"{dt.datetime.now().isoformat(timespec='seconds')} t3-notify: {msg}",
+          file=sys.stderr, flush=True)
+
+
+# --------------------------------------------------------------------------
+# Config
+# --------------------------------------------------------------------------
+
+@dataclass
+class Target:
+    url: str
+    secret: str | None = None
+    bearer: str | None = None
+    # None = every notifying transition; else only these new statuses.
+    statuses: tuple[str, ...] | None = None
+    timeout: float = 10.0
+
+    @property
+    def label(self) -> str:
+        p = urllib.parse.urlsplit(self.url)
+        return f"{p.scheme}://{p.netloc}{p.path[:24]}"
+
+
+@dataclass
+class Config:
+    targets: list[Target] = field(default_factory=list)
+    db_path: Path = Path.home() / ".t3" / "userdata" / "statev2.sqlite"
+    env_id_path: Path = Path.home() / ".t3" / "userdata" / "environment-id"
+    state_dir: Path = DEFAULT_STATE_DIR
+    interval: float = 2.0
+    snippet_chars: int = 600
+    include_subagents: bool = False
+    link_base: str = "https://app.t3.codes/threads"
+
+
+def _parse_statuses(raw: Any, where: str) -> tuple[str, ...] | None:
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        raw = [s.strip() for s in raw.split(",") if s.strip()]
+    bad = [s for s in raw if s not in ALL_STATUSES]
+    if bad:
+        raise SystemExit(f"t3-notify: {where}: unknown status {bad}; "
+                         f"use {', '.join(ALL_STATUSES)}")
+    return tuple(raw)
+
+
+def load_config(path: str | os.PathLike[str] | None) -> Config:
+    cfg = Config()
+    cfg_path = Path(path or os.environ.get("T3_NOTIFY_CONFIG") or DEFAULT_CONFIG)
+    data: dict[str, Any] = {}
+    if cfg_path.exists():
+        mode = cfg_path.stat().st_mode
+        if mode & (stat.S_IRWXG | stat.S_IRWXO):
+            log(f"warning: {cfg_path} is readable by other users; run chmod 600")
+        try:
+            data = json.loads(cfg_path.read_text())
+        except ValueError as exc:
+            raise SystemExit(f"t3-notify: {cfg_path} is not valid JSON: {exc}")
+    elif path:
+        raise SystemExit(f"t3-notify: config file not found: {cfg_path}")
+
+    for key in ("interval", "snippet_chars", "include_subagents", "link_base"):
+        if key in data:
+            setattr(cfg, key, data[key])
+    for key in ("db_path", "env_id_path", "state_dir"):
+        if key in data:
+            setattr(cfg, key, Path(os.path.expanduser(data[key])))
+
+    for i, t in enumerate(data.get("targets", [])):
+        if not isinstance(t, dict) or not t.get("url"):
+            raise SystemExit(f"t3-notify: targets[{i}] needs a url")
+        cfg.targets.append(Target(
+            url=t["url"],
+            secret=t.get("secret") or None,
+            bearer=t.get("bearer") or None,
+            statuses=_parse_statuses(t.get("statuses"), f"targets[{i}].statuses"),
+            timeout=float(t.get("timeout", 10)),
+        ))
+
+    env_url = os.environ.get("T3_NOTIFY_URL")
+    if env_url:
+        cfg.targets.append(Target(
+            url=env_url,
+            secret=os.environ.get("T3_NOTIFY_SECRET") or None,
+            bearer=os.environ.get("T3_NOTIFY_BEARER") or None,
+            statuses=_parse_statuses(os.environ.get("T3_NOTIFY_STATUSES"),
+                                     "T3_NOTIFY_STATUSES"),
+        ))
+
+    for t in cfg.targets:
+        p = urllib.parse.urlsplit(t.url)
+        if p.scheme not in ("http", "https") or not p.netloc:
+            raise SystemExit(f"t3-notify: target url must be http(s): {t.label}")
+        loopback = p.hostname in ("localhost", "127.0.0.1", "::1")
+        if p.scheme == "http" and not loopback and (t.secret or t.bearer):
+            log(f"warning: {t.label} sends a secret over plain http")
+    return cfg
+
+
+# --------------------------------------------------------------------------
+# Reading T3 state
+# --------------------------------------------------------------------------
+
+@dataclass
+class ThreadView:
+    thread_id: str
+    status: str
+    title: str
+    project_id: str
+    project_title: str
+    project_root: str
+    worktree_path: str | None
+    branch: str | None
+    provider: str | None
+    model: str | None
+    parent_thread_id: str | None
+    run_id: str | None
+    pending_kinds: list[str]
+
+
+def connect_ro(db_path: Path) -> sqlite3.Connection:
+    uri = f"file:{urllib.parse.quote(str(db_path))}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True, timeout=5.0)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def snapshot(conn: sqlite3.Connection, include_subagents: bool) -> dict[str, ThreadView]:
+    """One status per live thread. Reads only; never writes."""
+    threads = conn.execute(
+        """
+        SELECT t.thread_id, t.project_id, t.title, t.payload_json,
+               p.title AS project_title, p.workspace_root
+        FROM orchestration_v2_projection_threads t
+        LEFT JOIN projection_projects p ON p.project_id = t.project_id
+        WHERE t.deleted_at IS NULL AND t.archived_at IS NULL
+        """).fetchall()
+
+    active: dict[str, str] = {}
+    for r in conn.execute(
+            f"SELECT thread_id, status, run_id FROM orchestration_v2_projection_runs "
+            f"WHERE status IN ({','.join('?' * (len(ACTIVE_RUN) + len(WAITING_RUN)))}) "
+            f"ORDER BY ordinal", ACTIVE_RUN + WAITING_RUN):
+        active[r["thread_id"]] = r["status"]
+
+    latest: dict[str, tuple[str, str]] = {}
+    for r in conn.execute(
+            """
+            SELECT r.thread_id, r.status, r.run_id
+            FROM orchestration_v2_projection_runs r
+            JOIN (SELECT thread_id, MAX(ordinal) AS mo
+                  FROM orchestration_v2_projection_runs
+                  WHERE NOT (status = 'cancelled'
+                             AND json_extract(payload_json, '$.startedAt') IS NULL)
+                  GROUP BY thread_id) m
+              ON m.thread_id = r.thread_id AND m.mo = r.ordinal
+            """):
+        latest[r["thread_id"]] = (r["status"], r["run_id"])
+
+    pending: dict[str, list[str]] = {}
+    for r in conn.execute(
+            "SELECT thread_id, kind FROM orchestration_v2_projection_runtime_requests "
+            "WHERE status = 'pending'"):
+        pending.setdefault(r["thread_id"], []).append(r["kind"])
+
+    out: dict[str, ThreadView] = {}
+    for t in threads:
+        payload = _loads(t["payload_json"])
+        lineage = payload.get("lineage") or {}
+        if not include_subagents and lineage.get("relationshipToParent") == "subagent":
+            continue
+        tid = t["thread_id"]
+        run_id = None
+        if tid in active:
+            status = ("needs-input"
+                      if tid in pending or active[tid] in WAITING_RUN else "running")
+        elif tid in pending:
+            status = "needs-input"
+        elif tid in latest:
+            status = TERMINAL_MAP.get(latest[tid][0], "idle")
+            run_id = latest[tid][1]
+        else:
+            status = "idle"
+        sel = payload.get("modelSelection") or {}
+        out[tid] = ThreadView(
+            thread_id=tid, status=status, title=t["title"],
+            project_id=t["project_id"], project_title=t["project_title"] or "",
+            project_root=t["workspace_root"] or "",
+            worktree_path=payload.get("worktreePath"),
+            branch=payload.get("branch"),
+            provider=payload.get("providerInstanceId"),
+            model=sel.get("model"),
+            parent_thread_id=lineage.get("parentThreadId"),
+            run_id=run_id or (latest.get(tid) or (None, None))[1],
+            pending_kinds=pending.get(tid, []),
+        )
+    return out
+
+
+def last_assistant_message(conn: sqlite3.Connection, thread_id: str,
+                           limit: int) -> dict[str, Any] | None:
+    if limit <= 0:
+        return None
+    row = conn.execute(
+        """
+        SELECT updated_at, json_extract(payload_json, '$.text') AS text
+        FROM orchestration_v2_projection_messages
+        WHERE thread_id = ? AND role = 'assistant' AND streaming = 0
+          AND COALESCE(json_extract(payload_json, '$.text'), '') <> ''
+        ORDER BY updated_at DESC, message_id DESC LIMIT 1
+        """, (thread_id,)).fetchone()
+    if not row:
+        return None
+    text = row["text"].strip()
+    return {"text": text[:limit], "truncated": len(text) > limit,
+            "at": row["updated_at"]}
+
+
+def _loads(raw: str | None) -> dict[str, Any]:
+    try:
+        v = json.loads(raw or "{}")
+        return v if isinstance(v, dict) else {}
+    except ValueError:
+        return {}
+
+
+# --------------------------------------------------------------------------
+# Events and delivery
+# --------------------------------------------------------------------------
+
+def read_env_id(path: Path) -> str | None:
+    try:
+        return path.read_text().strip() or None
+    except OSError:
+        return None
+
+
+def build_event(cfg: Config, conn: sqlite3.Connection, view: ThreadView,
+                previous: str, env_id: str | None) -> dict[str, Any]:
+    link = None
+    if env_id:
+        link = f"{cfg.link_base}/{env_id}/{urllib.parse.quote(view.thread_id, safe='')}"
+    return {
+        "event": EVENT_NAME,
+        "schema": SCHEMA_VERSION,
+        "id": str(uuid.uuid4()),
+        "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds"),
+        "host": socket.gethostname(),
+        "previous_status": previous,
+        "status": view.status,
+        "thread": {
+            "id": view.thread_id,
+            "title": view.title,
+            "link": link,
+            "parent_thread_id": view.parent_thread_id,
+            "provider": view.provider,
+            "model": view.model,
+            "branch": view.branch,
+            "workdir": view.worktree_path or view.project_root,
+            "project": {"id": view.project_id, "title": view.project_title,
+                        "root": view.project_root},
+        },
+        "run_id": view.run_id,
+        "pending_requests": view.pending_kinds,
+        "last_assistant_message": last_assistant_message(
+            conn, view.thread_id, cfg.snippet_chars),
+    }
+
+
+def sign(secret: str, timestamp: str, body: bytes) -> str:
+    mac = hmac.new(secret.encode(), timestamp.encode() + b"." + body, hashlib.sha256)
+    return "sha256=" + mac.hexdigest()
+
+
+def post_once(target: Target, event: dict[str, Any]) -> tuple[bool, bool, str]:
+    """(ok, retryable, detail). One HTTP attempt."""
+    body = json.dumps(event, ensure_ascii=False, separators=(",", ":")).encode()
+    ts = str(int(time.time()))
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": "t3-notify/1",
+        "X-T3-Event": event["event"],
+        "X-T3-Delivery": event["id"],
+        "X-T3-Timestamp": ts,
+    }
+    if target.secret:
+        headers["X-T3-Signature"] = sign(target.secret, ts, body)
+    if target.bearer:
+        headers["Authorization"] = f"Bearer {target.bearer}"
+    req = urllib.request.Request(target.url, data=body, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=target.timeout) as resp:
+            return 200 <= resp.status < 300, False, f"HTTP {resp.status}"
+    except urllib.error.HTTPError as exc:
+        retry = exc.code >= 500 or exc.code in (408, 429)
+        return False, retry, f"HTTP {exc.code}"
+    except (urllib.error.URLError, OSError, TimeoutError) as exc:
+        return False, True, f"{type(exc).__name__}: {getattr(exc, 'reason', exc)}"
+
+
+def deliver(target: Target, event: dict[str, Any], state_dir: Path) -> None:
+    attempt = 0
+    while True:
+        attempt += 1
+        ok, retryable, detail = post_once(target, event)
+        if ok:
+            log(f"delivered {event['thread']['id']} {event['previous_status']}->"
+                f"{event['status']} to {target.label} ({detail}, attempt {attempt})")
+            return
+        if not retryable or attempt > len(RETRY_DELAYS):
+            log(f"FAILED {event['id']} to {target.label}: {detail} "
+                f"after {attempt} attempt(s); saved to failed.jsonl")
+            _dead_letter(state_dir, target, event, detail)
+            return
+        time.sleep(RETRY_DELAYS[attempt - 1])
+
+
+def _dead_letter(state_dir: Path, target: Target, event: dict[str, Any],
+                 detail: str) -> None:
+    try:
+        state_dir.mkdir(parents=True, exist_ok=True)
+        with open(state_dir / "failed.jsonl", "a") as fh:
+            fh.write(json.dumps({"target": target.label, "error": detail,
+                                 "event": event}) + "\n")
+    except OSError as exc:
+        log(f"could not write failed.jsonl: {exc}")
+
+
+def wanted(target: Target, event: dict[str, Any]) -> bool:
+    return target.statuses is None or event["status"] in target.statuses
+
+
+# --------------------------------------------------------------------------
+# Watch loop
+# --------------------------------------------------------------------------
+
+def should_notify(previous: str | None, new: str) -> bool:
+    return previous in LEAVING and new != previous and new != "running"
+
+
+def load_state(state_dir: Path) -> dict[str, str] | None:
+    try:
+        data = json.loads((state_dir / "state.json").read_text())
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def save_state(state_dir: Path, statuses: dict[str, str]) -> None:
+    try:
+        state_dir.mkdir(parents=True, exist_ok=True)
+        tmp = state_dir / "state.json.tmp"
+        tmp.write_text(json.dumps(statuses))
+        os.replace(tmp, state_dir / "state.json")
+    except OSError as exc:
+        log(f"could not save state: {exc}")
+
+
+def poll(cfg: Config, conn: sqlite3.Connection, known: dict[str, str],
+         env_id: str | None) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    """Compare a fresh snapshot with `known`. Return (new known, events)."""
+    views = snapshot(conn, cfg.include_subagents)
+    events: list[dict[str, Any]] = []
+    for tid, view in views.items():
+        prev = known.get(tid)
+        if prev is not None and should_notify(prev, view.status):
+            events.append(build_event(cfg, conn, view, prev, env_id))
+    return {tid: v.status for tid, v in views.items()}, events
+
+
+def dispatch(cfg: Config, events: list[dict[str, Any]],
+             threads: list[threading.Thread]) -> None:
+    for ev in events:
+        for target in cfg.targets:
+            if not wanted(target, ev):
+                continue
+            th = threading.Thread(target=deliver, args=(target, ev, cfg.state_dir),
+                                  daemon=False)
+            th.start()
+            threads.append(th)
+    threads[:] = [t for t in threads if t.is_alive()]
+
+
+def cmd_run(cfg: Config) -> int:
+    if not cfg.targets:
+        log("no targets configured: events are logged only. "
+            f"Create {DEFAULT_CONFIG} (see docs/t3-notify.md).")
+    if not cfg.db_path.exists():
+        log(f"T3 database not found: {cfg.db_path}")
+        return 1
+    stop = threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stop.set())
+
+    env_id = read_env_id(cfg.env_id_path)
+    conn = connect_ro(cfg.db_path)
+    saved = load_state(cfg.state_dir)
+    known: dict[str, str] = saved or {}
+    if saved is None:
+        known, _ = poll(cfg, conn, {}, env_id)  # first start: baseline, no events
+        save_state(cfg.state_dir, known)
+        log(f"baseline taken for {len(known)} threads")
+    log(f"watching {cfg.db_path} every {cfg.interval}s; "
+        f"{len(cfg.targets)} target(s)")
+
+    inflight: list[threading.Thread] = []
+    errors = 0
+    while not stop.is_set():
+        try:
+            new_known, events = poll(cfg, conn, known, env_id)
+            errors = 0
+        except sqlite3.Error as exc:
+            errors += 1
+            if errors in (1, 10, 100):
+                log(f"database read failed ({errors}x): {exc}")
+            stop.wait(min(30.0, cfg.interval * errors))
+            continue
+        for ev in events:
+            log(f"{ev['thread']['id']} {ev['previous_status']} -> {ev['status']}: "
+                f"{ev['thread']['title'][:60]}")
+        dispatch(cfg, events, inflight)
+        if new_known != known:
+            known = new_known
+            save_state(cfg.state_dir, known)
+        stop.wait(cfg.interval)
+
+    log("stopping; waiting for deliveries in flight")
+    for th in inflight:
+        th.join(timeout=15)
+    return 0
+
+
+def cmd_once(cfg: Config) -> int:
+    conn = connect_ro(cfg.db_path)
+    views = snapshot(conn, cfg.include_subagents)
+    counts: dict[str, int] = {}
+    for v in views.values():
+        counts[v.status] = counts.get(v.status, 0) + 1
+    print(json.dumps({"threads": len(views), "by_status": counts}, indent=2))
+    saved = load_state(cfg.state_dir)
+    if saved is None:
+        print("no saved state yet: the first `run` takes a silent baseline")
+        return 0
+    known, events = poll(cfg, conn, saved, read_env_id(cfg.env_id_path))
+    del known
+    print(f"{len(events)} event(s) would fire since the last saved state")
+    for ev in events:
+        print(json.dumps(ev, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_test(cfg: Config) -> int:
+    if not cfg.targets:
+        print("no targets configured")
+        return 1
+    ev = {
+        "event": EVENT_NAME, "schema": SCHEMA_VERSION, "id": str(uuid.uuid4()),
+        "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds"),
+        "host": socket.gethostname(), "test": True,
+        "previous_status": "running", "status": "completed",
+        "thread": {"id": "test:thread", "title": "t3-notify test event", "link": None,
+                   "parent_thread_id": None, "provider": None, "model": None,
+                   "branch": None, "workdir": str(Path.home()),
+                   "project": {"id": "test", "title": "test", "root": str(Path.home())}},
+        "run_id": None, "pending_requests": [],
+        "last_assistant_message": {"text": "This is a test event.",
+                                   "truncated": False, "at": None},
+    }
+    bad = 0
+    for t in cfg.targets:
+        ok, _, detail = post_once(t, ev)
+        print(f"{'ok  ' if ok else 'FAIL'} {t.label}: {detail}")
+        bad += 0 if ok else 1
+    return 1 if bad else 0
+
+
+def cmd_status(cfg: Config) -> int:
+    info = {
+        "db": str(cfg.db_path), "db_exists": cfg.db_path.exists(),
+        "interval": cfg.interval, "snippet_chars": cfg.snippet_chars,
+        "include_subagents": cfg.include_subagents, "state_dir": str(cfg.state_dir),
+        "targets": [{"url": t.label, "secret": bool(t.secret),
+                     "bearer": bool(t.bearer),
+                     "statuses": list(t.statuses) if t.statuses else "all"}
+                    for t in cfg.targets],
+    }
+    print(json.dumps(info, indent=2))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="t3-notify", description=__doc__.split("\n\n")[0])
+    ap.add_argument("command", choices=("run", "once", "test", "status"))
+    ap.add_argument("--config", help=f"config file (default {DEFAULT_CONFIG})")
+    args = ap.parse_args(argv)
+    cfg = load_config(args.config)
+    return {"run": cmd_run, "once": cmd_once, "test": cmd_test,
+            "status": cmd_status}[args.command](cfg)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

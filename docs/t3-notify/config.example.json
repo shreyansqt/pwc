@@ -1,0 +1,13 @@
+{
+  "interval": 2,
+  "snippet_chars": 600,
+  "include_subagents": false,
+  "targets": [
+    {
+      "url": "https://receiver.example.com/hooks/t3",
+      "secret": "REPLACE_WITH_A_LONG_RANDOM_STRING",
+      "bearer": "OPTIONAL_TOKEN_SENT_AS_AUTHORIZATION_BEARER",
+      "statuses": ["completed", "needs-input", "error", "interrupted"]
+    }
+  ]
+}
