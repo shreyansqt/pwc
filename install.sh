@@ -26,6 +26,9 @@ BIN_DIR="$HOME/.local/bin"
 mkdir -p "$BIN_DIR"
 ln -sfn "$PWC_SRC/bin/pwc" "$BIN_DIR/pwc"
 echo "linked pwc -> $BIN_DIR/pwc"
+# The T3 webhook watcher: standalone, stdlib-only. See docs/t3-notify.md.
+ln -sfn "$PWC_SRC/scripts/t3_notify.py" "$BIN_DIR/t3-notify"
+echo "linked t3-notify -> $BIN_DIR/t3-notify"
 case ":$PATH:" in
   *":$BIN_DIR:"*) ;;
   *) echo "pwc: warning: $BIN_DIR is not on your PATH — add it to use \`pwc\`" >&2 ;;
