@@ -84,8 +84,32 @@ watcher was down still fires once.
 | `db_path` | `~/.t3/userdata/statev2.sqlite` | T3 state database |
 | `state_dir` | `~/.local/state/t3-notify` | State, dead letters |
 | `link_base` | `https://app.t3.codes/threads` | Prefix for the thread link |
+| `whitelist_path` | `~/.config/t3-notify/whitelist.txt` | Thread whitelist file (env `T3_NOTIFY_WHITELIST`) |
 
 Set the config path with `--config` or `T3_NOTIFY_CONFIG`.
+
+## Thread whitelist
+
+Use the whitelist when only some threads must fire a webhook. For example, only the
+threads that a coordinator spawned.
+
+- If the whitelist file exists, only the thread IDs in it fire (default deny).
+  An empty file denies every thread.
+- If the file does not exist, every thread fires.
+- The watcher drops other events and logs `ignored non-whitelisted thread <id>`.
+- The watcher reads the file on every poll. Changes need no restart.
+- If the file exists but cannot be read, the watcher denies every thread.
+- `test` events ignore the whitelist.
+
+The file has one thread ID per line. Text after `#` is a note.
+
+```sh
+t3_notify.py whitelist list
+t3_notify.py whitelist add mcp:<uuid> --note "Taxes catch-up"
+t3_notify.py whitelist remove mcp:<uuid>
+```
+
+To turn the whitelist off, delete the file.
 
 ## The request
 
