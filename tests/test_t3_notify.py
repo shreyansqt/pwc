@@ -156,3 +156,87 @@ def test_missing_secret_file_fails_without_value(tmp_path):
         {"url": "https://example.com/h", "secretFile": str(tmp_path / "nope")}]}))
     with pytest.raises(SystemExit):
         n.load_config(cfgf)
+
+
+# --- whitelist -------------------------------------------------------------
+
+def _completed_events(tmp_path, whitelist_path):
+    db = tmp_path / "s.sqlite"
+    c = make_db(db)
+    set_run(c, "running")
+    cfg = n.Config(db_path=db, state_dir=tmp_path / "state", whitelist_path=whitelist_path)
+    ro = n.connect_ro(db)
+    known, _ = n.poll(cfg, ro, {}, "env")
+    set_run(c, "completed")
+    return n.poll(cfg, ro, known, "env")[1]
+
+
+def test_no_whitelist_file_means_every_thread_fires(tmp_path):
+    assert len(_completed_events(tmp_path, tmp_path / "missing.txt")) == 1
+
+
+def test_whitelist_is_default_deny(tmp_path, capsys):
+    wl = tmp_path / "wl.txt"
+    wl.write_text("# only others\nother-thread  # not t1\n")
+    assert _completed_events(tmp_path, wl) == []
+    assert "ignored non-whitelisted thread t1" in capsys.readouterr().err
+
+
+def test_empty_whitelist_denies_all(tmp_path):
+    wl = tmp_path / "wl.txt"
+    wl.write_text("")
+    assert _completed_events(tmp_path, wl) == []
+
+
+def test_whitelisted_thread_fires(tmp_path):
+    wl = tmp_path / "wl.txt"
+    wl.write_text("t1  # my thread\n")
+    assert len(_completed_events(tmp_path, wl)) == 1
+
+
+def test_whitelist_is_reread_on_every_poll(tmp_path):
+    db = tmp_path / "s.sqlite"
+    c = make_db(db)
+    set_run(c, "running")
+    wl = tmp_path / "wl.txt"
+    wl.write_text("other\n")
+    cfg = n.Config(db_path=db, state_dir=tmp_path / "state", whitelist_path=wl)
+    ro = n.connect_ro(db)
+    known, _ = n.poll(cfg, ro, {}, "env")
+    wl.write_text("other\nt1\n")  # added while the daemon runs
+    set_run(c, "completed")
+    assert len(n.poll(cfg, ro, known, "env")[1]) == 1
+
+
+def test_unreadable_whitelist_fails_closed(tmp_path):
+    wl = tmp_path / "wl.txt"
+    wl.mkdir()  # reading a directory raises OSError (IsADirectoryError)
+    assert n.load_whitelist(wl) == {}
+
+
+def test_whitelist_cli_add_list_remove(tmp_path, capsys):
+    wl = tmp_path / "cfg" / "wl.txt"
+    cfg = n.Config(whitelist_path=wl)
+    assert n.cmd_whitelist(cfg, ["list"], None) == 0
+    assert "every thread fires" in capsys.readouterr().out
+    assert n.cmd_whitelist(cfg, ["add", "mcp:a"], "first # one") == 0
+    assert n.cmd_whitelist(cfg, ["add", "mcp:b"], None) == 0
+    assert n.cmd_whitelist(cfg, ["add", "mcp:b"], None) == 0  # idempotent
+    assert n.load_whitelist(wl) == {"mcp:a": "first  one", "mcp:b": ""}
+    assert n.cmd_whitelist(cfg, ["remove", "mcp:a"], None) == 0
+    assert n.cmd_whitelist(cfg, ["remove", "mcp:a"], None) == 1
+    assert n.load_whitelist(wl) == {"mcp:b": ""}
+    assert n.cmd_whitelist(cfg, ["add"], None) == 2
+    assert n.cmd_whitelist(cfg, ["add", "a#b"], None) == 2
+    assert n.cmd_whitelist(cfg, ["bogus", "x"], None) == 2
+
+
+def test_load_config_sets_default_whitelist_path(tmp_path, monkeypatch):
+    monkeypatch.delenv("T3_NOTIFY_WHITELIST", raising=False)
+    f = tmp_path / "c.json"
+    f.write_text("{}")
+    assert n.load_config(f).whitelist_path == n.DEFAULT_WHITELIST
+    f.write_text(json.dumps({"whitelist_path": str(tmp_path / "w.txt")}))
+    assert n.load_config(f).whitelist_path == tmp_path / "w.txt"
+    monkeypatch.setenv("T3_NOTIFY_WHITELIST", str(tmp_path / "env.txt"))
+    assert n.load_config(f).whitelist_path == tmp_path / "env.txt"

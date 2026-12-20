@@ -25,6 +25,16 @@ Commands:
   once    take one snapshot, print the events that would fire, send nothing
   test    send one synthetic event to every target, and report each answer
   status  print the config in use (secrets hidden) and the thread count
+  whitelist list | add <thread_id> [--note TEXT] | remove <thread_id>
+          manage the thread whitelist (see below)
+
+Whitelist: if the whitelist file exists, only the thread IDs in it can fire a
+webhook (default deny). Events of any other thread are dropped and logged as
+`ignored non-whitelisted thread <id>`. If the file does not exist, every thread
+fires, as before. The daemon re-reads the file on every poll, so `whitelist add`
+works at once and needs no restart. Default file:
+~/.config/t3-notify/whitelist.txt (one thread ID per line, `#` starts a comment).
+`test` events are not filtered.
 
 Signature: header X-T3-Notify-Signature (name configurable) holds
 `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`, like Stripe.
@@ -81,6 +91,7 @@ RETRY_DELAYS = (2, 10, 30)
 
 DEFAULT_CONFIG = Path.home() / ".config" / "t3-notify" / "config.json"
 DEFAULT_STATE_DIR = Path.home() / ".local" / "state" / "t3-notify"
+DEFAULT_WHITELIST = Path.home() / ".config" / "t3-notify" / "whitelist.txt"
 
 
 def log(msg: str) -> None:
@@ -118,6 +129,9 @@ class Config:
     snippet_chars: int = 600
     include_subagents: bool = False
     link_base: str = "https://app.t3.codes/threads"
+    # None = no whitelist (every thread fires). A path = default deny when the
+    # file exists. load_config sets it; a bare Config() has no whitelist.
+    whitelist_path: Path | None = None
 
 
 def _parse_statuses(raw: Any, where: str) -> tuple[str, ...] | None:
@@ -176,6 +190,9 @@ def load_config(path: str | os.PathLike[str] | None) -> Config:
     for key in ("db_path", "env_id_path", "state_dir"):
         if key in data:
             setattr(cfg, key, Path(os.path.expanduser(data[key])))
+    cfg.whitelist_path = Path(os.path.expanduser(
+        os.environ.get("T3_NOTIFY_WHITELIST") or data.get("whitelist_path")
+        or DEFAULT_WHITELIST))
 
     for i, t in enumerate(data.get("targets", [])):
         if not isinstance(t, dict) or not t.get("url"):
@@ -455,6 +472,85 @@ def wanted(target: Target, event: dict[str, Any]) -> bool:
 
 
 # --------------------------------------------------------------------------
+# Whitelist
+# --------------------------------------------------------------------------
+
+def _parse_whitelist(text: str) -> dict[str, str]:
+    """Map thread ID -> note. One ID per line; `#` starts a note or a comment."""
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        ident, _, note = line.partition("#")
+        ident = ident.strip()
+        if ident:
+            out[ident] = note.strip()
+    return out
+
+
+def load_whitelist(path: Path | None) -> dict[str, str] | None:
+    """None = no whitelist (file absent): every thread fires.
+    A dict = default deny: only these thread IDs fire. An empty dict denies all.
+    A file that exists but cannot be read also denies all (fail closed)."""
+    if path is None:
+        return None
+    try:
+        return _parse_whitelist(path.read_text())
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        log(f"cannot read whitelist {path}: {exc.strerror}; denying all threads")
+        return {}
+
+
+def _write_whitelist(path: Path, entries: dict[str, str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = ["# t3-notify whitelist: only these thread IDs fire a webhook.",
+             "# One ID per line. Text after # is a note."]
+    lines += [f"{ident}  # {note}" if note else ident for ident, note in entries.items()]
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text("\n".join(lines) + "\n")
+    os.replace(tmp, path)
+
+
+def cmd_whitelist(cfg: Config, rest: list[str], note: str | None) -> int:
+    path = cfg.whitelist_path or DEFAULT_WHITELIST
+    action = rest[0] if rest else "list"
+    ids = rest[1:]
+    entries = load_whitelist(path)
+    if action == "list":
+        if entries is None:
+            print(f"no whitelist file ({path}): every thread fires webhooks")
+            return 0
+        print(f"whitelist {path}: {len(entries)} thread(s); all others are ignored")
+        for ident, n_ in entries.items():
+            print(f"{ident}  # {n_}" if n_ else ident)
+        return 0
+    if action not in ("add", "remove") or len(ids) != 1:
+        print("usage: whitelist list | add <thread_id> [--note TEXT] | remove <thread_id>",
+              file=sys.stderr)
+        return 2
+    ident = ids[0].strip()
+    if not ident or any(c in ident for c in "#\n\r") or ident != ids[0]:
+        print("invalid thread ID", file=sys.stderr)
+        return 2
+    entries = dict(entries or {})
+    if action == "add":
+        if ident in entries and not note:
+            print(f"already whitelisted: {ident}")
+            return 0
+        entries[ident] = note.replace("\n", " ").replace("#", "") if note else entries.get(ident, "")
+        _write_whitelist(path, entries)
+        print(f"added {ident} ({len(entries)} thread(s) in {path})")
+        return 0
+    if ident not in entries:
+        print(f"not in whitelist: {ident}")
+        return 1
+    del entries[ident]
+    _write_whitelist(path, entries)
+    print(f"removed {ident} ({len(entries)} thread(s) left in {path})")
+    return 0
+
+
+# --------------------------------------------------------------------------
 # Watch loop
 # --------------------------------------------------------------------------
 
@@ -484,10 +580,14 @@ def poll(cfg: Config, conn: sqlite3.Connection, known: dict[str, str],
          env_id: str | None) -> tuple[dict[str, str], list[dict[str, Any]]]:
     """Compare a fresh snapshot with `known`. Return (new known, events)."""
     views = snapshot(conn, cfg.include_subagents)
+    allowed = load_whitelist(cfg.whitelist_path)  # re-read on every poll
     events: list[dict[str, Any]] = []
     for tid, view in views.items():
         prev = known.get(tid)
         if prev is not None and should_notify(prev, view.status):
+            if allowed is not None and tid not in allowed:
+                log(f"ignored non-whitelisted thread {tid} ({prev} -> {view.status})")
+                continue
             events.append(build_event(cfg, conn, view, prev, env_id))
     return {tid: v.status for tid, v in views.items()}, events
 
@@ -524,8 +624,10 @@ def cmd_run(cfg: Config) -> int:
         known, _ = poll(cfg, conn, {}, env_id)  # first start: baseline, no events
         save_state(cfg.state_dir, known)
         log(f"baseline taken for {len(known)} threads")
+    wl = load_whitelist(cfg.whitelist_path)
     log(f"watching {cfg.db_path} every {cfg.interval}s; "
-        f"{len(cfg.targets)} target(s)")
+        f"{len(cfg.targets)} target(s); whitelist "
+        + ("off" if wl is None else f"on ({len(wl)} thread(s), {cfg.whitelist_path})"))
 
     inflight: list[threading.Thread] = []
     errors = 0
@@ -607,10 +709,14 @@ def cmd_test(cfg: Config, raw_body: str | None = None) -> int:
 
 
 def cmd_status(cfg: Config) -> int:
+    wl = load_whitelist(cfg.whitelist_path)
     info = {
         "db": str(cfg.db_path), "db_exists": cfg.db_path.exists(),
         "interval": cfg.interval, "snippet_chars": cfg.snippet_chars,
         "include_subagents": cfg.include_subagents, "state_dir": str(cfg.state_dir),
+        "whitelist_path": str(cfg.whitelist_path) if cfg.whitelist_path else None,
+        "whitelist": ("off (every thread fires)" if wl is None
+                      else f"on ({len(wl)} thread(s))"),
         "targets": [{"url": t.label, "secret": bool(t.secret), "signature_header": t.signature_header,
                      "bearer": bool(t.bearer),
                      "statuses": list(t.statuses) if t.statuses else "all"}
@@ -622,7 +728,9 @@ def cmd_status(cfg: Config) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="t3-notify", description=__doc__.split("\n\n")[0])
-    ap.add_argument("command", choices=("run", "once", "test", "status"))
+    ap.add_argument("command", choices=("run", "once", "test", "status", "whitelist"))
+    ap.add_argument("rest", nargs="*", help="whitelist only: list | add ID | remove ID")
+    ap.add_argument("--note", help="whitelist add only: a note saved next to the ID")
     ap.add_argument("--config", help=f"config file (default {DEFAULT_CONFIG})")
     ap.add_argument("--body", help="test only: send this exact JSON text instead of "
                                    "the synthetic event")
@@ -630,6 +738,8 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load_config(args.config)
     if args.command == "test":
         return cmd_test(cfg, args.body)
+    if args.command == "whitelist":
+        return cmd_whitelist(cfg, args.rest, args.note)
     return {"run": cmd_run, "once": cmd_once, "status": cmd_status}[args.command](cfg)
 
 
