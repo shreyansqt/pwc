@@ -26,6 +26,10 @@ Commands:
   test    send one synthetic event to every target, and report each answer
   status  print the config in use (secrets hidden) and the thread count
 
+Signature: header X-T3-Notify-Signature (name configurable) holds
+`t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`, like Stripe.
+A secret can come from a file (`secretFile`), so it never sits in the config.
+
 Config: JSON file, default ~/.config/t3-notify/config.json (override with
 --config or T3_NOTIFY_CONFIG). It holds secrets, so keep it outside git, mode
 600. See docs/t3-notify.md for every key. Environment variables
@@ -93,6 +97,7 @@ class Target:
     url: str
     secret: str | None = None
     bearer: str | None = None
+    signature_header: str = "X-T3-Notify-Signature"
     # None = every notifying transition; else only these new statuses.
     statuses: tuple[str, ...] | None = None
     timeout: float = 10.0
@@ -127,6 +132,29 @@ def _parse_statuses(raw: Any, where: str) -> tuple[str, ...] | None:
     return tuple(raw)
 
 
+def read_secret_file(path: str, where: str) -> str:
+    """Read a secret from a file; trim trailing whitespace. Never logs the value."""
+    p = Path(os.path.expanduser(path))
+    try:
+        mode = p.stat().st_mode
+        value = p.read_text().strip()
+    except OSError as exc:
+        raise SystemExit(f"t3-notify: {where}: cannot read {p}: {exc.strerror}")
+    if mode & (stat.S_IRWXG | stat.S_IRWXO):
+        log(f"warning: {p} is readable by other users; run chmod 600")
+    if not value:
+        raise SystemExit(f"t3-notify: {where}: {p} is empty")
+    return value
+
+
+def _secret_from(t: dict[str, Any], key: str, where: str) -> str | None:
+    """Value of `key`, or the content of `<key>File` / `<key>_file`."""
+    file_ref = t.get(f"{key}File") or t.get(f"{key}_file")
+    if file_ref:
+        return read_secret_file(file_ref, f"{where}.{key}File")
+    return t.get(key) or None
+
+
 def load_config(path: str | os.PathLike[str] | None) -> Config:
     cfg = Config()
     cfg_path = Path(path or os.environ.get("T3_NOTIFY_CONFIG") or DEFAULT_CONFIG)
@@ -154,8 +182,10 @@ def load_config(path: str | os.PathLike[str] | None) -> Config:
             raise SystemExit(f"t3-notify: targets[{i}] needs a url")
         cfg.targets.append(Target(
             url=t["url"],
-            secret=t.get("secret") or None,
-            bearer=t.get("bearer") or None,
+            secret=_secret_from(t, "secret", f"targets[{i}]"),
+            bearer=_secret_from(t, "bearer", f"targets[{i}]"),
+            signature_header=t.get("signatureHeader") or t.get("signature_header")
+            or "X-T3-Notify-Signature",
             statuses=_parse_statuses(t.get("statuses"), f"targets[{i}].statuses"),
             timeout=float(t.get("timeout", 10)),
         ))
@@ -164,7 +194,10 @@ def load_config(path: str | os.PathLike[str] | None) -> Config:
     if env_url:
         cfg.targets.append(Target(
             url=env_url,
-            secret=os.environ.get("T3_NOTIFY_SECRET") or None,
+            secret=(read_secret_file(os.environ["T3_NOTIFY_SECRET_FILE"],
+                                     "T3_NOTIFY_SECRET_FILE")
+                    if os.environ.get("T3_NOTIFY_SECRET_FILE")
+                    else os.environ.get("T3_NOTIFY_SECRET") or None),
             bearer=os.environ.get("T3_NOTIFY_BEARER") or None,
             statuses=_parse_statuses(os.environ.get("T3_NOTIFY_STATUSES"),
                                      "T3_NOTIFY_STATUSES"),
@@ -351,23 +384,31 @@ def build_event(cfg: Config, conn: sqlite3.Connection, view: ThreadView,
 
 
 def sign(secret: str, timestamp: str, body: bytes) -> str:
+    """Stripe-style header value: t=<unix seconds>,v1=<hex HMAC-SHA256 of "t.body">."""
     mac = hmac.new(secret.encode(), timestamp.encode() + b"." + body, hashlib.sha256)
-    return "sha256=" + mac.hexdigest()
+    return f"t={timestamp},v1={mac.hexdigest()}"
 
 
-def post_once(target: Target, event: dict[str, Any]) -> tuple[bool, bool, str]:
-    """(ok, retryable, detail). One HTTP attempt."""
-    body = json.dumps(event, ensure_ascii=False, separators=(",", ":")).encode()
+def encode_event(event: dict[str, Any]) -> bytes:
+    return json.dumps(event, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def post_once(target: Target, event: dict[str, Any] | None = None,
+              body: bytes | None = None) -> tuple[bool, bool, str]:
+    """(ok, retryable, detail). One HTTP attempt. Sends `body` as is, else the event."""
+    if body is None:
+        assert event is not None
+        body = encode_event(event)
     ts = str(int(time.time()))
     headers = {
         "Content-Type": "application/json",
         "User-Agent": "t3-notify/1",
-        "X-T3-Event": event["event"],
-        "X-T3-Delivery": event["id"],
-        "X-T3-Timestamp": ts,
     }
+    if event:
+        headers["X-T3-Event"] = event["event"]
+        headers["X-T3-Delivery"] = event["id"]
     if target.secret:
-        headers["X-T3-Signature"] = sign(target.secret, ts, body)
+        headers[target.signature_header] = sign(target.secret, ts, body)
     if target.bearer:
         headers["Authorization"] = f"Bearer {target.bearer}"
     req = urllib.request.Request(target.url, data=body, headers=headers, method="POST")
@@ -532,10 +573,18 @@ def cmd_once(cfg: Config) -> int:
     return 0
 
 
-def cmd_test(cfg: Config) -> int:
+def cmd_test(cfg: Config, raw_body: str | None = None) -> int:
     if not cfg.targets:
         print("no targets configured")
         return 1
+    if raw_body is not None:
+        body = raw_body.encode()
+        bad = 0
+        for t in cfg.targets:
+            ok, _, detail = post_once(t, body=body)
+            print(f"{'ok  ' if ok else 'FAIL'} {t.label}: {detail}")
+            bad += 0 if ok else 1
+        return 1 if bad else 0
     ev = {
         "event": EVENT_NAME, "schema": SCHEMA_VERSION, "id": str(uuid.uuid4()),
         "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds"),
@@ -562,7 +611,7 @@ def cmd_status(cfg: Config) -> int:
         "db": str(cfg.db_path), "db_exists": cfg.db_path.exists(),
         "interval": cfg.interval, "snippet_chars": cfg.snippet_chars,
         "include_subagents": cfg.include_subagents, "state_dir": str(cfg.state_dir),
-        "targets": [{"url": t.label, "secret": bool(t.secret),
+        "targets": [{"url": t.label, "secret": bool(t.secret), "signature_header": t.signature_header,
                      "bearer": bool(t.bearer),
                      "statuses": list(t.statuses) if t.statuses else "all"}
                     for t in cfg.targets],
@@ -575,10 +624,13 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="t3-notify", description=__doc__.split("\n\n")[0])
     ap.add_argument("command", choices=("run", "once", "test", "status"))
     ap.add_argument("--config", help=f"config file (default {DEFAULT_CONFIG})")
+    ap.add_argument("--body", help="test only: send this exact JSON text instead of "
+                                   "the synthetic event")
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
-    return {"run": cmd_run, "once": cmd_once, "test": cmd_test,
-            "status": cmd_status}[args.command](cfg)
+    if args.command == "test":
+        return cmd_test(cfg, args.body)
+    return {"run": cmd_run, "once": cmd_once, "status": cmd_status}[args.command](cfg)
 
 
 if __name__ == "__main__":

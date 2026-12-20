@@ -13,13 +13,15 @@ MAX_AGE = 300  # seconds; rejects replayed requests
 class Hook(BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
-        ts = self.headers.get("X-T3-Timestamp", "")
-        want = "sha256=" + hmac.new(SECRET, ts.encode() + b"." + body, hashlib.sha256).hexdigest()
+        parts = dict(p.split("=", 1) for p in
+                     self.headers.get("X-T3-Notify-Signature", "").split(",") if "=" in p)
+        ts = parts.get("t", "")
+        want = hmac.new(SECRET, ts.encode() + b"." + body, hashlib.sha256).hexdigest()
         fresh = ts.isdigit() and abs(time.time() - int(ts)) < MAX_AGE
-        if not (fresh and hmac.compare_digest(want, self.headers.get("X-T3-Signature", ""))):
+        if not (fresh and hmac.compare_digest(want, parts.get("v1", ""))):
             self.send_response(401); self.end_headers(); return
         ev = json.loads(body)
-        print(f"{ev['thread']['title']}: {ev['previous_status']} -> {ev['status']}", flush=True)
+        print(ev.get("thread", {}).get("title"), ev.get("status"), flush=True)
         self.send_response(204); self.end_headers()
 
     def log_message(self, *a):

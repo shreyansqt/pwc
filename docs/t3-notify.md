@@ -41,11 +41,15 @@ skipped unless `include_subagents` is true.
    cp ~/workspaces/side-projects/pwc/docs/t3-notify/config.example.json ~/.config/t3-notify/config.json
    chmod 600 ~/.config/t3-notify/config.json
    ```
-   Edit it: set `url`, and a `secret` (for the signature) and/or `bearer`
+   Edit it: set `url`, and `secretFile` (path to a file that holds the signing
+   secret, mode 600) or `secret`. You can also set `bearer` / `bearerFile`
    (sent as `Authorization: Bearer ...`). To define one target without a file,
-   set `T3_NOTIFY_URL`, `T3_NOTIFY_SECRET` and `T3_NOTIFY_BEARER`.
+   set `T3_NOTIFY_URL` plus `T3_NOTIFY_SECRET_FILE` (or `T3_NOTIFY_SECRET`) and
+   `T3_NOTIFY_BEARER`. The tool trims the trailing newline of a secret file and
+   never prints the secret.
 3. Check the config: `t3-notify status` (secrets are hidden).
-4. Send a test event: `t3-notify test`. Each target prints `ok` or `FAIL`.
+4. Send a test event: `t3-notify test`. Each target prints `ok` or `FAIL`. To send your own body instead of the
+   synthetic event, use `t3-notify test --body '{"event":"test"}'`.
 5. Run it as a service (macOS):
    ```sh
    mkdir -p ~/.local/state/t3-notify
@@ -68,8 +72,10 @@ watcher was down still fires once.
 | Key | Default | Meaning |
 |---|---|---|
 | `targets[].url` | required | `http` or `https` URL that receives the POST |
-| `targets[].secret` | none | HMAC-SHA256 signing secret |
-| `targets[].bearer` | none | Token sent as `Authorization: Bearer` |
+| `targets[].secretFile` | none | Path to a file holding the HMAC-SHA256 signing secret (preferred) |
+| `targets[].secret` | none | The signing secret inline (use `secretFile` instead when you can) |
+| `targets[].signatureHeader` | `X-T3-Notify-Signature` | Name of the signature header |
+| `targets[].bearer` / `bearerFile` | none | Token sent as `Authorization: Bearer` |
 | `targets[].statuses` | all | Send only these new statuses |
 | `targets[].timeout` | 10 | Seconds per request |
 | `interval` | 2 | Seconds between database reads |
@@ -87,10 +93,9 @@ Set the config path with `--config` or `T3_NOTIFY_CONFIG`.
 
 | Header | Value |
 |---|---|
+| `X-T3-Notify-Signature` | `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`; only with a secret. The name is configurable. |
 | `X-T3-Event` | `t3.thread.status_changed` |
 | `X-T3-Delivery` | unique id of this event (use it to drop duplicates) |
-| `X-T3-Timestamp` | Unix seconds |
-| `X-T3-Signature` | `sha256=` + hex HMAC-SHA256 of `"<timestamp>.<raw body>"`; only with a `secret` |
 | `Authorization` | `Bearer <token>`; only with a `bearer` |
 
 Body:
@@ -129,9 +134,9 @@ one, else the project root. `test` is `true` on events from `t3-notify test`.
 
 1. Accept `POST`. Answer with any `2xx` status. A `5xx`, `429` or a network
    error is retried after 2, 10 and 30 seconds. Other `4xx` codes are final.
-2. Verify the signature: compute HMAC-SHA256 over `X-T3-Timestamp + "." + raw body`
-   with the shared secret. Compare in constant time. Reject timestamps older
-   than 5 minutes. A working example is `docs/t3-notify/receiver_example.py`.
+2. Verify the signature: split the header into `t` and `v1`. Compute
+   HMAC-SHA256 over `t + "." + raw body` with the shared secret. Compare in
+   constant time. Reject a `t` older than 5 minutes. A working example is `docs/t3-notify/receiver_example.py`.
 3. Drop duplicates by `X-T3-Delivery`. Delivery is at least once.
 4. Act on `status`: for `completed` read the thread and merge; for
    `needs-input` ask the user; for `error` look at the log.

@@ -5,8 +5,8 @@
   "targets": [
     {
       "url": "https://receiver.example.com/hooks/t3",
-      "secret": "REPLACE_WITH_A_LONG_RANDOM_STRING",
-      "bearer": "OPTIONAL_TOKEN_SENT_AS_AUTHORIZATION_BEARER",
+      "secretFile": "~/.config/t3-notify/webhook.secret",
+      "signatureHeader": "X-T3-Notify-Signature",
       "statuses": ["completed", "needs-input", "error", "interrupted"]
     }
   ]

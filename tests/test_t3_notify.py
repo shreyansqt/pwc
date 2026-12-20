@@ -125,7 +125,34 @@ def test_end_to_end_signed_delivery(tmp_path):
     srv.shutdown()
     headers, body = _Recv.got[0]
     assert headers["Authorization"] == "Bearer tok"
-    expect = "sha256=" + hmac.new(b"s3cret", headers["X-T3-Timestamp"].encode() + b"." + body,
-                                  hashlib.sha256).hexdigest()
-    assert headers["X-T3-Signature"] == expect
+    ts = headers["X-T3-Notify-Signature"].split(",")[0].removeprefix("t=")
+    expect = f"t={ts},v1=" + hmac.new(b"s3cret", ts.encode() + b"." + body,
+                                      hashlib.sha256).hexdigest()
+    assert headers["X-T3-Notify-Signature"] == expect
+    assert headers["Content-Type"] == "application/json"
     assert json.loads(body)["id"] == ev["id"]
+
+
+def test_secret_file_is_trimmed_and_not_leaked(tmp_path, capsys):
+    sf = tmp_path / "webhook.secret"
+    sf.write_text("topsecret\n")
+    sf.chmod(0o600)
+    cfgf = tmp_path / "config.json"
+    cfgf.write_text(json.dumps({"targets": [
+        {"url": "https://example.com/h", "secretFile": str(sf)}]}))
+    cfgf.chmod(0o600)
+    cfg = n.load_config(cfgf)
+    assert cfg.targets[0].secret == "topsecret"
+    assert cfg.targets[0].signature_header == "X-T3-Notify-Signature"
+    n.cmd_status(cfg)
+    out = capsys.readouterr()
+    assert "topsecret" not in out.out + out.err
+
+
+def test_missing_secret_file_fails_without_value(tmp_path):
+    import pytest
+    cfgf = tmp_path / "config.json"
+    cfgf.write_text(json.dumps({"targets": [
+        {"url": "https://example.com/h", "secretFile": str(tmp_path / "nope")}]}))
+    with pytest.raises(SystemExit):
+        n.load_config(cfgf)
