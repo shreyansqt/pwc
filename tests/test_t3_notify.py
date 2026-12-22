@@ -240,3 +240,28 @@ def test_load_config_sets_default_whitelist_path(tmp_path, monkeypatch):
     assert n.load_config(f).whitelist_path == tmp_path / "w.txt"
     monkeypatch.setenv("T3_NOTIFY_WHITELIST", str(tmp_path / "env.txt"))
     assert n.load_config(f).whitelist_path == tmp_path / "env.txt"
+
+
+def test_whitelist_ids_drop_the_t3_prefix(tmp_path):
+    wl = tmp_path / "wl.txt"
+    wl.write_text("t3:mcp:a  # note\nmcp:a\n")
+    assert n.load_whitelist(wl) == {"mcp:a": "note"}
+    cfg = n.Config(whitelist_path=wl)
+    assert n.cmd_whitelist(cfg, ["add", "t3:mcp:a"], None) == 0
+    assert n.cmd_whitelist(cfg, ["add", "t3:mcp:b"], None) == 0
+    assert n.load_whitelist(wl) == {"mcp:a": "note", "mcp:b": ""}
+    assert n.cmd_whitelist(cfg, ["remove", "t3:mcp:a"], None) == 0
+    assert n.load_whitelist(wl) == {"mcp:b": ""}
+    assert n.cmd_whitelist(cfg, ["add", "t3:"], None) == 2
+
+
+def test_register_thread(tmp_path, monkeypatch):
+    wl = tmp_path / "wl.txt"
+    monkeypatch.setenv("T3_NOTIFY_CONFIG", str(tmp_path / "none.json"))
+    monkeypatch.setenv("T3_NOTIFY_WHITELIST", str(wl))
+    assert n.register_thread("mcp:a", "task") == "no-whitelist"
+    assert not wl.exists()  # creating it would silence every other thread
+    wl.write_text("other\n")
+    assert n.register_thread("t3:mcp:a", "task # 1") == "added"
+    assert n.register_thread("mcp:a", "task") == "present"
+    assert n.load_whitelist(wl) == {"other": "", "mcp:a": "task 1"}

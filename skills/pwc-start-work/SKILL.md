@@ -36,6 +36,8 @@ of the way.
   `{"launcher": "t3"}` starts the worker as a **T3 Code thread** instead of a
   tab (`t3 thread start`). With T3:
   - spawn adds the worker's folder as a T3 project when it is missing;
+  - pass `pwc spawn --notify` when you dispatch as the coordinator and want a
+    t3-notify webhook for this worker (off by default);
   - the session id is `t3:<thread id>`. Record it with `pwc set-session` as
     usual. `pwc worker-status` asks `t3 thread show`. A settled thread is not
     running: T3 sets `settled` when a run ends with nothing pending, and clears

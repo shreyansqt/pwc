@@ -78,6 +78,7 @@ Usage:
            [--ssh <target>] [--runhost <name>] [--local-root <dir>]
            [--session-id <uuid>] [--resume]
            [--prompt-file <path> | --prompt -] [--name <display-name>]
+           [--notify]   (t3 launcher: register the thread with t3-notify)
 
   spawn.py --task <id> --cwd <dir>
            --force-model --force-reason "<why>" --harness <h> --model <m>
@@ -1821,6 +1822,25 @@ def spawn_t3(*, cwd, harness, model, seed_prompt, title, resume_thread=None,
     }
 
 
+def register_t3_notify(thread_id: str, note: str) -> dict:
+    """`--notify`: put a live worker thread on the t3-notify whitelist. The
+    worker already runs, so a problem is reported and never fails the spawn."""
+    try:
+        proc = subprocess.run(["t3", "thread", "show", thread_id, "--json",
+                               "--messages", "0"],
+                              capture_output=True, text=True, timeout=30)
+        if proc.returncode != 0:
+            reason = f"t3 thread show failed: {(proc.stderr or proc.stdout).strip()[:200]}"
+        else:
+            import t3_notify
+            return {"notify": t3_notify.register_thread(thread_id, note)}
+    except (OSError, subprocess.TimeoutExpired, SystemExit) as exc:
+        reason = str(exc)
+    print(f"pwc: WARNING — thread {thread_id} is not on the t3-notify whitelist: {reason}",
+          file=sys.stderr)
+    return {"notify": "failed", "notify_error": reason}
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="spawn.py", description=__doc__)
     p.add_argument("--task", required=True)
@@ -1851,6 +1871,9 @@ def main(argv=None):
     p.add_argument("--prompt-file")
     p.add_argument("--prompt", help="seed prompt text, or '-' to read from stdin")
     p.add_argument("--name")
+    p.add_argument("--notify", action="store_true",
+                   help="t3 launcher only: add the worker thread to the t3-notify "
+                        "whitelist, so it fires a webhook")
     p.add_argument("--dry-run", action="store_true",
                    help="print the command without opening a tab (for testing)")
     p.add_argument("--launcher", choices=LAUNCHERS,
@@ -1913,6 +1936,8 @@ def main(argv=None):
     session_id = args.session_id or str(uuid.uuid4())
 
     launcher = args.launcher or workspace_launcher(workspace_root)
+    if args.notify and launcher != "t3":
+        fail(f"--notify works only with the t3 launcher (this spawn uses {launcher})")
     args.name = args.name or task_row.get("worker_name") or f"{task_row['title']} ({args.task})"
     if launcher == "t3":
         _main_t3(args, harness=harness, model=model, effort=effort, cwd=cwd,
@@ -2075,6 +2100,8 @@ def _main_t3(args, *, harness, model, effort, cwd, seed_prompt):
     result.update(spawn_t3(cwd=cwd, harness=harness, model=model,
                            seed_prompt=seed_prompt, title=title,
                            resume_thread=resume_thread, effort_args=effort_args))
+    if getattr(args, "notify", False):
+        result.update(register_t3_notify(result["t3_thread"], args.task))
     emit(result)
 
 

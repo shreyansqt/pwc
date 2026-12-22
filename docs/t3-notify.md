@@ -109,6 +109,15 @@ t3_notify.py whitelist add mcp:<uuid> --note "Taxes catch-up"
 t3_notify.py whitelist remove mcp:<uuid>
 ```
 
+The commands drop a leading `t3:` (the PWC session prefix), so `t3:mcp:<uuid>`
+and `mcp:<uuid>` are the same entry.
+
+`pwc spawn --notify` (t3 launcher only) adds the worker thread after
+`t3 thread show` finds it. The note is the task ID. Without `--notify`, spawn
+adds nothing. If the whitelist file does not exist, spawn does not create it,
+because every thread already fires. A registration failure does not fail the
+spawn: the JSON result shows `"notify": "failed"` and `notify_error`.
+
 To turn the whitelist off, delete the file.
 
 ## The request
