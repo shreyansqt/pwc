@@ -1092,3 +1092,37 @@ def test_seed_preamble_is_opt_in_and_prefixes_once(tmp_path):
     assert out == "Load my style skill.\n\ndo the task"
     assert spawn.with_seed_preamble(out, f) == out
     assert spawn.with_seed_preamble(None, f) is None
+
+
+def test_main_t3_notify_is_opt_in(monkeypatch, capsys):
+    import t3_notify
+    _fake_t3(monkeypatch)
+    monkeypatch.setattr(spawn_module, "t3_has_option_flag", lambda: False)
+    registered = []
+    monkeypatch.setattr(t3_notify, "register_thread",
+                        lambda tid, note: registered.append((tid, note)) or "added")
+    shows = []
+
+    def show(args, **kw):
+        shows.append(args)
+        return subprocess.CompletedProcess(args, 0, "{}", "")
+
+    monkeypatch.setattr(subprocess, "run", show)
+    kw = dict(harness="codex", model="gpt-6.1-terra", effort=None, cwd="/w",
+              seed_prompt="go")
+    spawn_module._main_t3(_t3_args(dry_run=False), **kw)
+    assert registered == []
+    assert "notify" not in json.loads(capsys.readouterr().out)
+
+    args = _t3_args(dry_run=False, notify=True)
+    spawn_module._main_t3(args, **kw)
+    assert registered == [("thr-1", args.task)]
+    assert shows[-1][:4] == ["t3", "thread", "show", "thr-1"]
+    assert json.loads(capsys.readouterr().out)["notify"] == "added"
+
+
+def test_register_t3_notify_reports_a_thread_that_is_not_live(monkeypatch):
+    monkeypatch.setattr(subprocess, "run",
+                        lambda args, **kw: subprocess.CompletedProcess(args, 1, "", "not found"))
+    out = spawn_module.register_t3_notify("thr-1", "task")
+    assert out["notify"] == "failed" and "not found" in out["notify_error"]

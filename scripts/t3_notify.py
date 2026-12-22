@@ -475,14 +475,22 @@ def wanted(target: Target, event: dict[str, Any]) -> bool:
 # Whitelist
 # --------------------------------------------------------------------------
 
+def normalize_thread_id(ident: str) -> str:
+    """The T3 thread ID without PWC's `t3:` session prefix, as T3 stores it."""
+    ident = ident.strip()
+    while ident.startswith("t3:"):
+        ident = ident[3:]
+    return ident
+
+
 def _parse_whitelist(text: str) -> dict[str, str]:
     """Map thread ID -> note. One ID per line; `#` starts a note or a comment."""
     out: dict[str, str] = {}
     for line in text.splitlines():
         ident, _, note = line.partition("#")
-        ident = ident.strip()
+        ident = normalize_thread_id(ident)
         if ident:
-            out[ident] = note.strip()
+            out[ident] = note.strip() or out.get(ident, "")
     return out
 
 
@@ -511,6 +519,24 @@ def _write_whitelist(path: Path, entries: dict[str, str]) -> None:
     os.replace(tmp, path)
 
 
+def register_thread(thread_id: str, note: str = "") -> str:
+    """Add a thread to the configured whitelist. Returns "added", "present" or
+    "no-whitelist". It never creates a missing file: that would switch the
+    whitelist on and silence every other thread. Raises OSError if the file
+    cannot be read or written, so a write never replaces unread entries."""
+    path = load_config(None).whitelist_path or DEFAULT_WHITELIST
+    try:
+        entries = _parse_whitelist(path.read_text())
+    except FileNotFoundError:
+        return "no-whitelist"
+    ident = normalize_thread_id(thread_id)
+    if ident in entries:
+        return "present"
+    entries[ident] = " ".join(note.replace("#", "").split())
+    _write_whitelist(path, entries)
+    return "added"
+
+
 def cmd_whitelist(cfg: Config, rest: list[str], note: str | None) -> int:
     path = cfg.whitelist_path or DEFAULT_WHITELIST
     action = rest[0] if rest else "list"
@@ -528,8 +554,8 @@ def cmd_whitelist(cfg: Config, rest: list[str], note: str | None) -> int:
         print("usage: whitelist list | add <thread_id> [--note TEXT] | remove <thread_id>",
               file=sys.stderr)
         return 2
-    ident = ids[0].strip()
-    if not ident or any(c in ident for c in "#\n\r") or ident != ids[0]:
+    ident = normalize_thread_id(ids[0])
+    if not ident or any(c in ident for c in "#\n\r") or ids[0] != ids[0].strip():
         print("invalid thread ID", file=sys.stderr)
         return 2
     entries = dict(entries or {})
