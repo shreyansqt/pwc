@@ -64,7 +64,7 @@ Two audiences, one skill:
    events. For the coordinator, a compact summary is fine.
 
    **Render times in the user's local timezone.** DB timestamps are UTC (trailing
-   `Z`); convert them to the user's wall-clock TZ (e.g. Europe/Berlin → CEST/CET)
+   `Z`); convert them to the user's wall-clock TZ (e.g. Europe/London → BST/GMT)
    before showing. The raw UTC string is misleading when used as-is in a briefing.
 
 4. **Stop there.** This is read-only — it shows context, it does not act on the task

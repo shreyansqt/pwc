@@ -151,7 +151,7 @@ they have finished or hit a blocker they cannot clear.
    for the user to decide.
 
 (Until 11.11.2026 a step 7 asked, on `done`, whether the model was right for the
-task. the user stopped caring about it, so it is gone. If he says on his own that a
+task. The user stopped caring about it, so it is gone. If the user says, unprompted, that a
 model was too weak or overkill, record it with `pwc models set-tier --key <model-key>
 --domain <domain> --tier <1-5> --note "<why>"`.)
 

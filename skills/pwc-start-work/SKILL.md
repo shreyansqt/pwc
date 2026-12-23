@@ -31,7 +31,7 @@ of the way.
     with a hint; PWC does not add projects itself;
   - `--ssh` remote workers and opencode with a seed prompt are refused, so use
     `--launcher iterm2` for them;
-  - the user can see and drive the worker from the Orca phone app.
+  - The user can see and drive the worker from the Orca phone app.
 
   `{"launcher": "t3"}` starts the worker as a **T3 Code thread** instead of a
   tab (`t3 thread start`). With T3:
@@ -490,7 +490,7 @@ of the way.
     Skip only the *transcript-path* check in step 3 — that file layout is claude's;
     spawn handles the other harnesses' existence checks itself. Seed auto-submit:
     **opencode's TUI auto-submits the typed seed** (spawn result `seed: "typed"`
-    still runs with no manual Enter — verified by the user 2026-07-20), so treat
+    still runs with no manual Enter — verified 2026-07-20), so treat
     `typed` as submitted for opencode. For codex this is still unverified — on its
     first spawn, ask the user to confirm the seed actually ran, and note the
     answer in the task.

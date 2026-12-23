@@ -7,7 +7,7 @@
 set -euo pipefail
 
 PWC_SRC="$(cd "$(dirname "$0")" && pwd)"
-WS="${1:-$HOME/workspaces/acme}"
+WS="${1:-$PWD}"
 PREFIX="${2:-}"
 if [[ ! -d "$WS" ]]; then
   echo "pwc: workspace does not exist: $WS" >&2
@@ -17,6 +17,11 @@ if [[ -n "$PREFIX" ]]; then
   CHOICE="$(python3 "$PWC_SRC/scripts/install_skills.py" --prefix "$PREFIX")"
 else
   CHOICE="$(python3 "$PWC_SRC/scripts/install_skills.py")"
+fi
+
+# A clone of PWC itself: block a push that holds personal details.
+if git -C "$PWC_SRC" rev-parse --git-dir >/dev/null 2>&1; then
+  git -C "$PWC_SRC" config core.hooksPath .githooks
 fi
 
 # 1b. The pwc CLI — one named command for the whole deterministic mechanism, on

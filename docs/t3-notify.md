@@ -139,7 +139,7 @@ Body:
   "schema": 1,
   "id": "6da1d615-85b2-4325-8467-bbc3c4e02578",
   "timestamp": "2026-12-19T23:54:12.657+00:00",
-  "host": "buildbox.local",
+  "host": "BuildBox.local",
   "previous_status": "running",
   "status": "completed",
   "thread": {

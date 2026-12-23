@@ -86,7 +86,7 @@ There is no remaining path where a model gets chosen by coordinator judgment wit
 
 ## Also in this task: cost-sensitivity in the router (a per-model cost weight)
 
-Separate but related routing-quality work, folded in here (the user, 2026-07-15).
+Separate but related routing-quality work, folded in here (2026-07-15).
 
 **Problem:** `route` picks the cheapest model that clears the tier floor, ranking on the
 table's raw `cost_in`/`cost_out`. But raw list price under-captures real cost. Observed:

@@ -18,8 +18,8 @@ relaunches a plain `claude` without `--name`, so the session comes back unnamed.
    `skipped: ...` means iTerm2 was unreachable (not iTerm2, no Python API, or a
    remote `--ssh` worker, whose tab lives on another machine); say so.
 3. **Hand the user the rename line.** Print `rename_command` on a line of its own so
-   he can copy it, and ask him to paste it. You cannot run `/rename` yourself: it
-   is a built-in slash command only the user can type. Tell him the tab title is
+   it is easy to copy, and ask the user to paste it. You cannot run `/rename` yourself: it
+   is a built-in slash command only the user can type. Tell them the tab title is
    already done, so the paste is the only step left.
 4. **codex / opencode:** `rename_command` is `null`. These harnesses have no session
    name; only the tab title applies. Say that and stop.

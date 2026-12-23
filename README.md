@@ -61,7 +61,7 @@ Design + rejected alternatives: [`docs/hub-design.md`](docs/hub-design.md).
 ## Install
 
 ```bash
-./install.sh ~/work/acme     # or omit the arg for that default
+./install.sh ~/work/acme     # or omit the arg to use the current folder
 ```
 
 Three parts:
@@ -243,7 +243,7 @@ pwc --workspace <ws> summary     # or explicit
 v1, built in phases and dogfooded against the `acme` workspace. Two behaviors are
 deferred by design (the data/queries exist; the decision logic is learned from real
 cases): **reconciliation conflict rules** and **new-task new-vs-update matching**.
-See the build journal in [`docs/journal.md`](docs/journal.md).
+
 
 ### Choose skill names
 

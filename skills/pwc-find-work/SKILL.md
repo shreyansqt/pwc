@@ -140,7 +140,7 @@ grouped rendering.
    context window, availability) from OpenRouter's catalog whenever the table is
    older than its own guard threshold (6h — deliberately tighter than the 7-day
    `pwc models stale` clock, so routing always prices against current catalog data;
-   accepted behavior, the user 2026-07-20). Do not pre-emptively run
+   accepted behavior, 2026-07-20). Do not pre-emptively run
    `pwc models fetch --dry-run` and ask before applying — the refresh is by design
    and will happen inside `route` regardless. `pwc models stale` /
    `pwc models fetch [--dry-run]` remain available for a manual check or preview.
@@ -266,7 +266,7 @@ grouped rendering.
      newest message predates the `oldest` you passed — it silently ignores `oldest` on
      some channels and returns stale history, so it is not a safe fallback here either.
      (This is the team-private miss, 2026-07-06: two review asks — Robin's
-     ABC-1017 and Kim's ABC-997 re-review — sat unseen because the public search
+     ABC-1017 and a teammate's ABC-997 re-review — sat unseen because the public search
      returned empty and the channel was reported quiet.)
 
      **`slack_read_channel` returns the post text, NOT the thread under it — and a
@@ -373,11 +373,11 @@ grouped rendering.
 
    A digest item becomes a task **only if the user asks for it.**
 
-   (Origin, 2026-07-14: `team-all` is acme's company-wide *and* operations working
-   channel — ~15 posts/week, in German, the large majority not the user's. He therefore
+   (Origin, 2026-07-14: `#company-all` is acme's company-wide *and* operations working
+   channel — ~15 posts/week, in another language, the large majority not the user's. They therefore
    never read it, and missed the company offsite date **and its RSVP deadline**
-   entirely. Scanning it as a `tasks` channel would have buried him in deadlines and
-   "who owns this client record"; not scanning it lost him the offsite. The digest mode is the
+   entirely. Scanning it as a `tasks` channel would have buried them in deadlines and
+   "who owns this client record"; not scanning it lost them the offsite. The digest mode is the
    resolution.)
 
 3. **Drop anything already tracked — but only on a `find-refs` *identity* match,

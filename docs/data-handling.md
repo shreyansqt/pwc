@@ -9,7 +9,7 @@ guessing.
 
 ## The situation this is written for
 
-A **freelancer**, no enterprise agreements, working on a client's system that holds
+A **solo developer**, no enterprise agreements, working on a client's system that holds
 **customer banking data** (GDPR applies). The tools in play are all
 **consumer subscriptions**: Claude Max/Pro, ChatGPT Plus (for Codex), and a personal
 OpenRouter API key.

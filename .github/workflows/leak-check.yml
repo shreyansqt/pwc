@@ -1,0 +1,14 @@
+name: leak-check
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  leak-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/leak_check.py
+        env:
+          PWC_LEAK_WORDS: ${{ secrets.PWC_LEAK_WORDS }}

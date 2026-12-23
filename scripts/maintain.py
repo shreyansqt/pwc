@@ -45,6 +45,7 @@ from datetime import date
 from pathlib import Path
 
 import models as models_mod
+import quota as quota_mod
 from _common import emit, now_iso
 
 # harness -> its own update command. Not claude or cursor-agent: they auto-update
@@ -214,6 +215,9 @@ def run(*, dry_run: bool = False) -> dict:
     data = models_mod.load_raw(must_exist=False)
     harnesses = sorted({r.get("harness") for r in data.get("models", [])
                         if r.get("harness")} | set(UPDATE_COMMANDS))
+    # A plan removed from the table: do not update or query its harness.
+    removed = quota_mod.removed_harnesses(data)
+    harnesses = [h for h in harnesses if h not in removed]
     report = {"at": now_iso(), "updates": update_harnesses(harnesses, dry_run=dry_run)}
 
     # Discovery before prices. A new row is born with no catalog id; the fetch
@@ -248,7 +252,8 @@ def run(*, dry_run: bool = False) -> dict:
         models_mod.save(data)
         _save_marker({"date": date.today().isoformat(), **report})
     report["needs_tiers"] = [r["key"] for r in models_mod.merged_models(data)
-                             if r.get("needs_tiers") and not r.get("tiers")]
+                             if r.get("needs_tiers") and not r.get("tiers")
+                             and r.get("harness") not in removed]
     report["tier_review"] = {r["key"]: r["tier_review"]
                              for r in data.get("models", []) if r.get("tier_review")}
     return report

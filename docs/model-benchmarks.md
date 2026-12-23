@@ -348,7 +348,7 @@ Compared with gpt-6.1-sol at the effort each model will actually launch with.
 - **Research-writing.** Index 42 vs 46, Briefcase 1264 vs 1360, HLE-Diamond 35.4 vs 46.0, Omniscience 28 vs 40. Sol's current tier is 4. **Tier: 3.**
 - **Ops-comms.** No instruction-following score. Omniscience is the factual proxy and Terra is well behind (28 vs 40). Sol's current tier is 4. **Tier: 3.**
 
-the user approved these four tiers on 10.11.2026. They are in the model-table overlay.
+The maintainer approved these four tiers on 10.11.2026. They are in the model-table overlay.
 
 Both models sit on the ChatGPT plan, and the router picks the cheaper model that still clears the tier. Terra at $1/$5 against Sol at $2/$10 means a shared tier would send every qualifying task to Terra. The step down is what leaves the harder work on Sol.
 
@@ -539,7 +539,7 @@ All retrieved 2026-12-23. All are direct reads unless marked relayed. Only the R
 56. INDEPENDENT. ReviewBench (GitHub). https://review-bench.ai/api/leaderboard ; F1 table read from the BenchLM copy https://benchlm.ai/md/benchmarks/reviewbench.md (relayed).
 57. VENDOR. Claude Code docs, permission modes. https://code.claude.com/docs/en/permission-modes
 
-### Tiers (approved by the user 23.12.2026)
+### Tiers (approved 23.12.2026)
 
 Order: code review / implementation / research-writing / ops-comms. Each tier stays the same as on the older version of the model.
 

@@ -132,7 +132,7 @@ _STALE_HOURS = 6.0
 #     pinning DeepSeek's own endpoint with zdr:true is REFUSED outright.
 #
 # So `data_ok = false` on the OpenRouter rows is NOT "these are the dodgy ones" —
-# it is a conservative default for a freelancer handling a client's German banking
+# it is a conservative default for a developer handling a client's banking
 # data with no DPA anywhere. The honest position is that prod data should ideally
 # not enter ANY of these prompts (work from schemas, anonymized fixtures, synthetic
 # repros). Flip a row in the overlay when you have a documented basis, and put the
@@ -203,15 +203,7 @@ def _seed_table() -> dict:
         "overlay": {
             "opencode/glm-5.2": {"cost_weight": 1.5},
         },
-        "preferences": {
-            "implementation": {
-                "key": "codex/gpt-5.6-sol",
-                "strength": 80,
-                "note": ("Prefer Sol for 80% of qualified implementation tasks so "
-                         "the paid Codex subscription carries real work. Preference "
-                         "is taste, not a price or capability claim."),
-            },
-        },
+        "preferences": {},
     }
 
 
@@ -334,7 +326,7 @@ def harness_available(harness: str) -> bool:
 
 
 # Cursor's own `models` command lists every model the account can select. That
-# is wider than the plan. On 23.10.2026 X included the
+# is wider than the plan. On 23.10.2026 the X plan in use included the
 # auto-bucket models (Grok, Composer, …) and nothing else. Claude was selectable
 # and died on the first message: unifiedSkuLimitKind third_party_model, prepaid
 # balance empty. GetCurrentPeriodUsage.autoBucketModels is the included list.

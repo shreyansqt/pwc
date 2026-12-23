@@ -38,7 +38,7 @@ A new message in that thread wakes it.
    everything but keeps the session.
 4. **Read the JSON.** It lists each tracker issue (`closed` / `already-closed`), the
    status, and the tab (`scheduled in 4s`, or `skipped: ...` for a remote `--ssh`
-   worker or a terminal that is neither Orca nor iTerm2, where you tell the user to close it himself).
+   worker or a terminal that is neither Orca nor iTerm2, where you tell the user to close it).
    A T3 Code worker has no tab. When the task session id is `t3:…`, the JSON
    has a `t3` field. Go to step 5.
 5. **T3 Code worker only: settle your own thread.** Do this only after `pwc done`

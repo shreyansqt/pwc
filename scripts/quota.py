@@ -47,7 +47,9 @@ from _common import emit, fail, now_iso, parse_iso
 
 CODEXBAR_DEFAULT = "/Applications/CodexBar.app/Contents/Helpers/CodexBarCLI"
 
-# One entry per paid plan. `codexbar` is the argument list after `usage`; None means
+# One entry per paid plan. Your own plan sizes, and plans you do not have, go in
+# the `subscriptions` key of your local model table, never in this file.
+# `codexbar` is the argument list after `usage`; None means
 # CodexBar cannot read this plan (see the note), so it is always `unknown`.
 DEFAULT_SUBSCRIPTIONS = {
     "claude": {
@@ -66,11 +68,11 @@ DEFAULT_SUBSCRIPTIONS = {
         "codexbar": ["--provider", "grok"],
     },
     "google-ai": {
-        "plan": "Google AI Plus",
+        "plan": "Google AI",
         "harnesses": ["agy"],
         # CodexBar reads Antigravity only through the desktop app's language
-        # server. The CLI does not start one (checked 2026-10-13), and the user
-        # does not want the desktop app, so this plan stays `unknown`.
+        # server. The CLI does not start one (checked 2026-10-13), so this plan
+        # stays `unknown`.
         "codexbar": None,
     },
 }
@@ -107,7 +109,7 @@ def codexbar_path() -> str | None:
 
 def subscriptions(table: dict | None = None) -> dict:
     """The subscription map: the defaults, overridden per key by the table.
-    A `null` override removes a plan (for example one the user stopped using)."""
+    A `null` override removes a plan (for example one you stopped paying for)."""
     subs = {k: dict(v) for k, v in DEFAULT_SUBSCRIPTIONS.items()}
     for key, override in ((table or {}).get("subscriptions") or {}).items():
         if override is None:
@@ -115,6 +117,13 @@ def subscriptions(table: dict | None = None) -> dict:
             continue
         subs[key] = {**subs.get(key, {}), **override}
     return subs
+
+
+def removed_harnesses(table: dict | None) -> set[str]:
+    """Harnesses of the plans that the table removes with a `null` override."""
+    overrides = (table or {}).get("subscriptions") or {}
+    return {h for key, override in overrides.items() if override is None
+            for h in DEFAULT_SUBSCRIPTIONS.get(key, {}).get("harnesses", [])}
 
 
 def subscription_for_harness(harness: str, subs: dict) -> str | None:

@@ -637,13 +637,13 @@ def test_remote_spawn_resolves_store_from_local_root(ws):
     ws.add_task("remote-task", harness="claude", model="opus")
     rc, out, err = _run(str(SPAWN), "--task", "remote-task",
                         "--ssh", "somehost",
-                        "--cwd", "/Users/me/on/the/remote/host",
+                        "--cwd", "/Users/user/on/the/remote/host",
                         "--local-root", str(ws.root / "workdir"),
                         "--dry-run")
     assert rc == 0, f"remote dry-run failed: {err}"
     assert '"harness": "claude"' in out
     # the launch targets the REMOTE path, even though the store was local
-    assert "/Users/me/on/the/remote/host" in out
+    assert "/Users/user/on/the/remote/host" in out
 
 
 def test_remote_spawn_defaults_local_root_to_cwd(ws):
@@ -651,7 +651,7 @@ def test_remote_spawn_defaults_local_root_to_cwd(ws):
     ws.add_task("remote-task-2", harness="claude", model="opus")
     rc, out, err = _run(str(SPAWN), "--task", "remote-task-2",
                         "--ssh", "somehost",
-                        "--cwd", "/Users/me/elsewhere",
+                        "--cwd", "/Users/user/elsewhere",
                         "--dry-run", cwd=str(ws.root / "workdir"))
     assert rc == 0, f"remote dry-run failed: {err}"
     assert '"harness": "claude"' in out

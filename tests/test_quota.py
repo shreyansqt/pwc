@@ -218,3 +218,9 @@ def test_cursor_shares_the_x_subscription_with_grok():
     subs = quota.subscriptions()
     assert quota.subscription_for_harness("cursor-agent", subs) == "x"
     assert quota.subscription_for_harness("grok", subs) == "x"
+
+
+def test_removed_harnesses_lists_null_overrides_only():
+    table = {"subscriptions": {"chatgpt": None, "claude": {"plan": "Claude Max"}}}
+    assert quota.removed_harnesses(table) == {"codex"}
+    assert quota.removed_harnesses({}) == set()

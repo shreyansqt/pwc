@@ -1509,7 +1509,7 @@ def spawn(*, cwd, command, seed_in_command=False, title=None, needs_submit=False
 #
 # Orca (stablyai/orca) is an alternative to iTerm2 as the place where a worker
 # runs. Its desktop app shows the sessions, and its phone app reaches every
-# harness, not only Claude. See docs/orchestrator-comparison.md.
+# harness, not only Claude.
 #
 # PWC still builds the launch command, so routing, session ids, resume and cost
 # tracking do not change. Orca only hosts the terminal: `orca terminal create`
