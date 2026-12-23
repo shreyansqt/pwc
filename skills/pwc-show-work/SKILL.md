@@ -383,8 +383,14 @@ On startup:
    If `pwc maintain status` lists models in `needs_tiers`, add one line: "New
    models without tiers: … — they take no work until tiers are set." Tiers come
    from public benchmarks, collected BEFORE any tier is proposed (Shreyans,
-   13.10.2026):
-   - Start one Opus research agent (`model: "opus"`; the agent must not start
+   13.10.2026).
+
+   If it lists rows in `tier_review`, add one line: "Newer Claude versions, tiers
+   not reviewed yet: …". They keep their old tiers and still take work. Review
+   them the same way. `pwc models set-tier` on the row clears the mark, also when
+   the tier stays the same.
+
+   - Start one Sonnet research agent (`model: "sonnet"`; the agent must not start
      subagents of its own). It collects the new models' public benchmarks in the
      format of `docs/model-benchmarks.md`: every number with its source, date, and
      an (I) independent or (V) vendor tag, and no guessed numbers.

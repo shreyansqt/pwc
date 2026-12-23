@@ -353,3 +353,17 @@ def test_freshness_just_under_threshold():
     data = _data_with_fetched_at(ts)
     result = models.table_freshness(data)
     assert result["stale"] is False
+
+
+def test_newer_claude_version_moves_alias_rows_only():
+    catalog = {"anthropic/claude-opus-5.5": {}, "anthropic/claude-opus-5.6": {},
+               "anthropic/claude-opus-5.6:batch": {}, "anthropic/claude-opus-5": {},
+               "anthropic/claude-sonnet-5.6": {}}
+    row = {"harness": "claude", "model": "opus",
+           "catalog_id": "anthropic/claude-opus-5.5"}
+    assert models.newest_claude_id(row, catalog) == "anthropic/claude-opus-5.6"
+    assert models.newest_claude_id(
+        {**row, "catalog_id": "anthropic/claude-opus-5.6"}, catalog) is None
+    pinned = {"harness": "claude", "model": "claude-sonnet-4-6",
+              "catalog_id": "anthropic/claude-sonnet-4.6"}
+    assert models.newest_claude_id(pinned, catalog) is None

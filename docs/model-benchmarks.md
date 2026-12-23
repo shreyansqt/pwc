@@ -351,3 +351,201 @@ Compared with gpt-6.1-sol at the effort each model will actually launch with.
 Shreyans approved these four tiers on 10.11.2026. They are in the model-table overlay.
 
 Both models sit on the ChatGPT plan, and the router picks the cheaper model that still clears the tier. Terra at $1/$5 against Sol at $2/$10 means a shared tier would send every qualifying task to Terra. The step down is what leaves the harder work on Sol.
+
+---
+
+## Addendum: Claude 5.6 / 5.2 / Haiku 5.5 (collected 2026-12-23)
+
+The older tables stay unchanged. **Scales changed, so do not compare these cells with the older tables:**
+- Artificial Analysis (AA) Intelligence Index is now **v5.1** (older: v4.3.2 and v5.0.1). It uses Terminal-Bench **4.1** and HLE-Diamond. [41]
+- CursorBench is now **4.1** (older: 4.0). [45]
+- CWE-bench is now **v2** (older: v1). [47]
+
+All cells below that share a column are on one version. Marks are the same as above: (I) independent, (V) vendor, — means no number found. In the effort tables, every AA, CursorBench and Bug Hunt cell is (I).
+
+Bug Hunt run counts: no mark = mean of 3 runs; † = mean of 2; ‡ = single run. [44] AA labels the Claude Opus, Sonnet and Fable rows "Default Fallback" (safeguard-blocked requests go to an earlier model). [41]
+
+### Releases and API prices (USD per million tokens) (V) [49][50]
+
+| Model | Released | Input | Output | Cache read | 5-minute cache write | Batch in / out | Context / max output |
+|---|---|---|---|---|---|---|---|
+| claude-opus-5-6 | 2026-12-21 | 4.00 | 20.00 | 0.20 | 5.00 | 2.00 / 10.00 | 1M / 128K |
+| claude-sonnet-5-6 | 2026-12-21 | 2.00 | 10.00 | 0.10 | 2.50 | 1.00 / 5.00 | 1M / 128K |
+| claude-fable-5-2 | 2026-11-09 | 8.00 | 40.00 | 0.20 | 10.00 | 4.00 / 20.00 | 1M / 128K |
+| claude-haiku-5-5, prompt up to 100K | 2026-10-07 | 0.10 | 0.50 | 0.01 | 0.125 | 0.05 / 0.25 | 1M / 128K |
+| claude-haiku-5-5, prompt over 100K | — | 0.50 | 2.50 | 0.05 | 0.625 | 0.25 / 1.25 | — |
+| claude-opus-5-5 | — | 4.00 | 20.00 | 0.20 | 5.00 | 2.00 / 10.00 | — |
+| claude-sonnet-5-5 | — | 2.00 | 10.00 | 0.10 | 2.50 | 1.00 / 5.00 | — |
+| claude-fable-5-1 | — | 10.00 | 50.00 | 0.25 | 12.50 | 5.00 / 25.00 | — |
+| gpt-6.1-sol (price as AA lists it) [42] | — | 2.00 | 10.00 | 0.10 | — | — | 1M / — |
+
+Fast mode: Opus 5.6 $8 / $40, Fable 5.2 $16 / $80. [50]
+
+### A. New models, every effort level
+
+| Model | Effort | AA-II v5.1 | AA TB4.1 | Briefcase (Elo) | GDPval-AA (Elo) | Omniscience | USD / AA task | CursorBench 4.1 | Bug Hunt (/105) |
+|---|---|---|---|---|---|---|---|---|---|
+| claude-opus-5-6 | max | 65 | 73.2 | 1757 | 1769 | 69 | 11.56 | 63.9 | 64.3 |
+| claude-opus-5-6 | xhigh | 62 | 68.7 | 1700 | 1720 | 67 | 3.48 | 60.9 | 58.0 |
+| claude-opus-5-6 | high | 61 | 67.7 | 1677 | 1685 | 66 | 2.20 | 61.0 | 52.7 |
+| claude-opus-5-6 | medium | 59 | 66.2 | 1646 | 1659 | 65 | 1.62 | 58.6 | 51.0 |
+| claude-opus-5-6 | low | 59 | 64.6 | 1615 | 1658 | 65 | 1.44 | 58.9 | 51.3 |
+| claude-sonnet-5-6 | max | 59 | 62.6 | 1731 | 1804 | 62 | 7.89 | 58.9 | 49.0 |
+| claude-sonnet-5-6 | xhigh | 57 | 61.6 | 1665 | 1754 | 60 | 2.83 | 57.0 | 44.0 |
+| claude-sonnet-5-6 | high | 54 | 57.1 | 1604 | 1712 | 59 | 1.42 | 53.7 | 43.7 |
+| claude-sonnet-5-6 | medium | 49 | 52.0 | 1496 | 1612 | 57 | 0.74 | 51.1 | 37.3 |
+| claude-sonnet-5-6 | low | 46 | 46.0 | 1427 | 1568 | 56 | 0.56 | 48.5 | 38.3 |
+| claude-fable-5-2 | max | 62 | 61.6 | 1778 | 1833 | 67 | 32.63 | 61.3 | 58.0 |
+| claude-fable-5-2 | xhigh | 59 | 61.6 | 1731 | 1762 | 65 | 18.26 | 58.8 | 49.0 |
+| claude-fable-5-2 | high | 58 | 60.1 | 1672 | 1719 | 64 | 11.00 | 56.5 | 43.0† |
+| claude-fable-5-2 | medium | 54 | 54.5 | 1615 | 1595 | 64 | 4.61 | 54.2 | 41.5† |
+| claude-fable-5-2 | low | 51 | 54.5 | 1556 | 1550 | 63 | 3.74 | 53.4 | 41.0† |
+| claude-haiku-5-5 | max | 34 | 33.3 | 1567 | 1632 | 12 | 2.28 | 48.4 | 21.5† |
+| claude-haiku-5-5 | xhigh | 31 | 28.8 | 1516 | 1529 | 8 | 1.33 | 45.2 | 18.3 |
+| claude-haiku-5-5 | high | 26 | 22.7 | 1434 | 1430 | 5 | 0.84 | 37.5 | 16.0† |
+| claude-haiku-5-5 | medium | 22 | 15.2 | 1361 | 1288 | 4 | 0.46 | 34.2 | 12‡ |
+| claude-haiku-5-5 | low | 17 | 12.6 | 1108 | 1136 | 2 | 0.18 | 27.8 | 11‡ |
+
+### B. Comparison models, same sources and versions
+
+| Model | Effort | AA-II v5.1 | AA TB4.1 | Briefcase (Elo) | GDPval-AA (Elo) | Omniscience | USD / AA task | CursorBench 4.1 | Bug Hunt (/105) |
+|---|---|---|---|---|---|---|---|---|---|
+| claude-opus-5-5 | max | 55 | 59.1 | 1787 | 1866 | 48 | 12.22 | 58.1 | 41.7 |
+| claude-opus-5-5 | xhigh | 54 | 59.6 | 1750 | 1848 | 43 | 7.40 | 56.7 | 36.0 |
+| claude-opus-5-5 | high | 48 | 56.1 | 1673 | 1709 | 42 | 4.17 | 54.5 | 31.7 |
+| claude-opus-5-5 | medium | 45 | 53.0 | 1609 | 1597 | 40 | 2.91 | 50.0 | 30.3 |
+| claude-opus-5-5 | low | 32 | 31.3 | 1275 | 1243 | 39 | 1.16 | 42.7 | 22.3 |
+| claude-sonnet-5-5 | max | 52 | 65.2 | 1804 | 1838 | 30 | 12.25 | 54.4 | 51.3 |
+| claude-sonnet-5-5 | xhigh | 46 | 56.6 | 1729 | 1751 | 21 | 4.96 | 49.9 | 36.0 |
+| claude-sonnet-5-5 | high | 38 | 43.9 | 1626 | 1554 | 19 | 1.98 | 43.8 | 34.3 |
+| claude-sonnet-5-5 | medium | 28 | 30.3 | 1433 | 1331 | 19 | 0.94 | 34.3 | 23.3 |
+| claude-sonnet-5-5 | low | 23 | 20.2 | 1268 | 1187 | 20 | 0.63 | 31.8 | 19.0 |
+| claude-fable-5-1 | max | — | 53.5 | 1662 | 1774 | 46 | — | — | 43‡ |
+| claude-fable-5-1 | xhigh | — | 55.6 | 1644 | 1743 | 44 | — | — | 29‡ |
+| claude-fable-5-1 | high | — | 52.0 | 1572 | 1650 | 40 | — | — | 33‡ |
+| claude-fable-5-1 | medium | — | 45.5 | 1519 | 1563 | 36 | — | — | 21‡ |
+| claude-fable-5-1 | low | — | 40.4 | 1474 | 1477 | 34 | — | — | 29‡ |
+| gpt-6.1-sol | max | — | 56.6 | 1555 | 1613 | 42 | — | 45.2 | 44.3 |
+| gpt-6.1-sol | xhigh | — | 53.5 | 1504 | 1576 | 42 | — | 42.1 | 42.7 |
+| gpt-6.1-sol | high | — | 51.0 | 1470 | 1533 | 41 | — | 41.6 | 36.5† |
+| gpt-6.1-sol | medium | — | 48.0 | 1361 | 1467 | 40 | — | 41.4 | 29.0† |
+| gpt-6.1-sol | low | — | 30.8 | 1114 | 1327 | 38 | — | 36.7 | 22.5† |
+
+AA shows no v5.1 composite index or cost per task for claude-fable-5-1 and gpt-6.1-sol. Their single-test cells are on the same tests.
+
+### C. Other independent tests
+
+Effort is the highest or best one unless the cell says otherwise.
+
+| Model | Vals Index [46] | Vals TB4.1 [46] | FrontierSWE v2 [48] | CWE-bench v2 pass@1 [47] | ARC-AGI-2 [51] | ARC-AGI-3 Standard [51] |
+|---|---|---|---|---|---|---|
+| claude-opus-5-6 | 70.03 (I) | 67.17 (I) | — | — | 95.4 (I) | xhigh 86.6 (I) |
+| claude-sonnet-5-6 | 68.28 (I) | 62.63 (I) | — | — | high 92.1 (I)* | xhigh 70.7 (I)* |
+| claude-fable-5-2 | 70.35 (I) | 66.16 (I) | 69.9 (I) | 75.0 (I) | xhigh 93.8 (I)* | xhigh 81.2 (I)* |
+| claude-haiku-5-5 | 57.18 (I) | 35.86 (I) | 43.8 (I) | — | xhigh 61.3 (I) | max 0.5 (I) |
+| claude-opus-5-5 | 68.60 (I) | 62.12 (I) | 62.3 (I) | 67.1 (I) | see older table | — |
+| claude-sonnet-5-5 | 69.67 (I) | 63.64 (I) | 61.9 (I) | 61.4 (I) | — | — |
+| claude-fable-5-1 | — | — | 56.5 (I) | — | — | — |
+| gpt-6.1-sol | 62.55 (I) | 55.56 (I) | — | — | see older table | see older table |
+
+\* ARC Prize says Anthropic released a Sonnet 5.6 checkpoint that differs from the tested one, and that Fable 5.2 medium and xhigh tuning changed after its test. [51]
+
+Vals does not state the effort setting. Vals runs Terminal-Bench with mini-swe-agent.
+
+### D. Long context and hallucination (AA, max effort) (I) [41][42]
+
+| Model | AA-LCR | Omniscience hallucination rate (lower is better) |
+|---|---|---|
+| claude-opus-5-6 | — | 31.0% |
+| claude-sonnet-5-6 | — | 34.6% |
+| claude-fable-5-2 | 83 | 59.3% |
+| claude-haiku-5-5 | 83 | 34.2% |
+| claude-opus-5-5 | 85 | 50.3% |
+| claude-sonnet-5-5 | 83 | 43.3% |
+| claude-fable-5-1 | 85 | 70.0% |
+| gpt-6.1-sol | 83 | 51.9% |
+
+### E. Vendor numbers (V), max effort unless stated
+
+From the Claude 5.6 system card [52]:
+
+| Test | Opus 5.6 | Sonnet 5.6 | Opus 5.5 | Sonnet 5.5 | Fable 5.2 |
+|---|---|---|---|---|---|
+| Terminal-Bench 4.1 | 73.0 (V) | 67.9 (V) | 69.2 (V) | 68.8 (V) | 68.0 (V) |
+| Terminal-Bench-Science 0.1 | 79.3 (V) | 74.9 (V) | 58.7 (V) | 59.9 (V) | 74.6 (V) |
+| FrontierCode 2.0 Main (run by Cognition) | xhigh 57.6 (V) | xhigh 52.1 (V) | 47.3 (V) | 42.2 (V) | xhigh 50.2 (V) |
+| HLE-Diamond, no tools | 78.5 (V) | 69.3 (V) | 66.5 (V) | 51.7 (V) | 79.3 (V) |
+| Harvey LAB 2.0 (Elo) | 2219 (V) | 2109 (V) | 2031 (V) | 2029 (V) | 2132 (V) |
+| AutomationBench 1.5 | 63 (V) | 50 (V) | 27 (V) | 35 (V) | 45 (V) |
+
+Anthropic states that it retired SWE-bench and DeepSWE for the 5.6 card because of contamination and memorisation. [52]
+
+SWE-bench and FrontierCode from earlier cards:
+
+| Test | Fable 5.2 [53] | Fable 5.1 [53] | Opus 5.5 [53] | Sonnet 5.5 [54] | Haiku 5.5 [54] |
+|---|---|---|---|---|---|
+| SWE-bench Pro | 93.0 (V) | 81.2 (V) | 89.9 (V) | 81.3 (V) | 64.8 (V) |
+| DeepSWE v1.1 | 74.3 (V) | — | — | — | — |
+| Terminal-Bench 4.0 | — | — | — | 70.6 (V) [55] | 39.2 (V) [55] |
+| FrontierCode 1.1 Main | — | — | — | 46.2; xhigh 52.1 (V) | 46.4 (V) |
+| HLE no tools / with tools | 73.2 / 74.2 (V) | 60.9 / 65.6 (V) | 64.4 / 67.7 (V) | 56.9 / 64.5 (V) | 45.9 / 57.4 (V) |
+
+### F. Code review (ReviewBench grounded F1) (I) [56]
+
+ReviewBench has no entry for Opus 5.6, Sonnet 5.6, Fable 5.2, Haiku 5.5 or gpt-6.1-sol. Its Claude rows are for 5.5 and run in third-party review tools, so they are not comparable with the Codex rows in Table 4: Klaussy with Opus 5.5 67.4 (nits on), Laude RevEngine with Opus 5.5 59.6, Klaussy with Sonnet 5.5 44.1 (nits on) and 35.9 (default).
+
+### Reading by domain
+
+This is an inference from the tables, not a measured ranking.
+
+- **Implementation.** Opus 5.6 leads (AA TB4.1 73.2, CursorBench 63.9, Vals TB4.1 67.2). Fable 5.2 and Sonnet 5.6 are close to each other (AA TB4.1 61.6 and 62.6; CursorBench 61.3 and 58.9; Vals TB4.1 66.2 and 62.6). Sonnet 5.5 max is above both on AA TB4.1 (65.2). Opus 5.6 at medium effort (TB4.1 66.2) is already above Opus 5.5 max (59.1) and Sonnet 5.5 max (65.2). Haiku 5.5 is far behind (33.3 at max).
+- **Code review.** Bug Hunt: Opus 5.6 max 64.3, Fable 5.2 max 58, Sonnet 5.6 max 49. Opus 5.6 low (51.3) already matches Sonnet 5.5 max (51.3) and beats gpt-6.1-sol max (44.3). Haiku 5.5 is weak (21.5 at max).
+- **Research-writing.** Opus 5.6 (index 65), Fable 5.2 (62), Sonnet 5.6 (59). Sonnet 5.6 has the highest GDPval-AA of the new models (1804). Fable 5.2 has the highest AA-Briefcase (1778) but a high hallucination rate (59%).
+- **Ops-comms.** No instruction-following score exists. Haiku 5.5 is the cheapest, but its Omniscience index is low (2 to 12): it knows few facts. Its hallucination rate (34% at max) is close to Sonnet 5.6. Use it for short messages whose facts come from the prompt. Sonnet 5.6 low (Omniscience 56, $0.56 per AA task) is the safer choice when the model must recall facts.
+
+### Claude Code auto permission mode
+
+Haiku 5.5 supports auto mode. The docs list the supported models as "Claude Opus 4.6 or later, Sonnet 4.6 or later, Haiku 5.5, or a Fable model". On Bedrock, Google Cloud Agent Platform, Microsoft Foundry and Claude apps gateway sessions, Haiku 5.5 needs Claude Code v2.1.293 or later. An organisation can turn auto mode off. [57]
+
+### Gaps
+
+- No instruction-following score (IFBench: AA has no value for any model in these tables).
+- No ReviewBench for the four new models. No CWE-bench for Opus 5.6, Sonnet 5.6 or Haiku 5.5. No FrontierSWE for the 5.6 models.
+- No SWE-bench of any kind for the 5.6 models. I found no Claude 5.x row in the Scale SWE-bench Pro page HTML, which may load rows dynamically.
+- Vals LiveCodeBench was last updated 2026-09-01 and has none of the four new models. [46]
+- No AA-LCR for the 5.6 models. No AA-GPQA collected for any new model.
+- No human-preference writing score (LMArena not retried).
+- AA page "AutomationBench-AA" values (for example 91.8% for Opus 5.6) differ from the vendor AutomationBench 1.5 values (63%). The scoring may differ. I left the AA values out.
+
+### Footnotes (addendum)
+
+All retrieved 2026-12-23. All are direct reads unless marked relayed. Only the ReviewBench F1 values [56] are relayed.
+
+41. INDEPENDENT. AA release comparisons (index v5.1, per effort). https://artificialanalysis.ai/models/comparisons/claude-opus-5-6-vs-claude-sonnet-5-6 · /claude-opus-5-6-vs-claude-fable-5-2 · /claude-sonnet-5-6-vs-claude-haiku-5-5
+42. INDEPENDENT. AA model pages, including the data embedded in the page HTML (used for the comparison models and for hallucination rate and AA-LCR). https://artificialanalysis.ai/models/claude-opus-5-5 · /models/claude-sonnet-5-5 · /models/claude-fable-5-1 · /models/gpt-6-1-sol
+43. INDEPENDENT. AA cost per task is the weighted cost per Intelligence Index task, from the pages in [41] and [42].
+44. INDEPENDENT. Bug Hunt Bench public data (file updated 2026-12-22; non-superseded rows; Claude Code for Claude, Codex CLI for GPT). https://bughunt.productcompass.pm/data/benchmark.json
+45. INDEPENDENT. CursorBench 4.1. https://cursor.com/cursorbench
+46. INDEPENDENT. Vals AI Vals Index, Terminal-Bench 4.1 (both as of 2026-12-22) and LiveCodeBench. https://www.vals.ai/benchmarks/vals_index · /benchmarks/terminal-bench-4-1 · /benchmarks/lcb
+47. INDEPENDENT. Collinear CWE-bench v2 (results as of 2026-12-16; 250 tasks). https://cwe-bench.com/
+48. INDEPENDENT. Proximal FrontierSWE v2 (per-model mean reward, times 100). https://www.frontierswe.com/
+49. VENDOR. Anthropic announcements. https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6 · https://www.anthropic.com/claude-fable-and-mythos-5-2 · https://www.anthropic.com/claude-haiku-5-5 ; context and max output from https://platform.claude.com/docs/en/about-claude/models/overview
+50. VENDOR. Anthropic pricing. https://platform.claude.com/docs/en/about-claude/pricing
+51. INDEPENDENT. ARC Prize verified results (semi-private). https://arcprize.org/results/anthropic-claude-opus-5-6 · /anthropic-claude-sonnet-5-6 · /anthropic-claude-fable-5-2 · /anthropic-claude-haiku-5-5
+52. VENDOR. Claude Opus 5.6 and Sonnet 5.6 System Card, Table 8.1.A. https://www.anthropic.com/document/claude-opus-5-6-sonnet-5-6-system-card
+53. VENDOR. Claude Fable 5.2 and Mythos 5.2 System Card, Table 8.1.A and sections 8.2 to 8.3. https://www.anthropic.com/document/claude-fable-5-2-mythos-5-2-system-card
+54. VENDOR. Claude Haiku 5.5 System Card, Table 8.1.A. https://www.anthropic.com/claude-haiku-5-5-system-card
+55. VENDOR. Claude Haiku 5.5 announcement. https://www.anthropic.com/claude-haiku-5-5
+56. INDEPENDENT. ReviewBench (GitHub). https://review-bench.ai/api/leaderboard ; F1 table read from the BenchLM copy https://benchlm.ai/md/benchmarks/reviewbench.md (relayed).
+57. VENDOR. Claude Code docs, permission modes. https://code.claude.com/docs/en/permission-modes
+
+### Tiers (approved by Shreyans 23.12.2026)
+
+Order: code review / implementation / research-writing / ops-comms. Each tier stays the same as on the older version of the model.
+
+| Row | Tiers | Routed by PWC |
+|---|---|---|
+| claude/opus (5.6) | 5/5/5/4 | yes |
+| claude/fable (5.2) | 5/4/5/4 | yes |
+| claude/sonnet (5.6) | 4/4/4/4 | yes |
+| claude/haiku (5.5) | 2/2/2/3 | no. It is a subagent model only. |

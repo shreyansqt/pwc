@@ -18,9 +18,12 @@ first spawn of each local day. It does three jobs:
        whose last segment is the model slug, then prices it. A later refresh does
        the same for a row that was discovered earlier and still has no id.
      - a row whose model the harness no longer lists is set `available: false`.
-     Harnesses that cannot list models (claude: aliases only) are left alone.
+     Harnesses that cannot list models (claude: aliases only) are left alone here.
 
-  3. REFRESH PRICES — the existing OpenRouter price refresh (`models fetch`).
+  3. REFRESH PRICES — the existing OpenRouter price refresh (`models fetch`). It
+     also notices a newer Claude version in the price catalog: the alias row moves
+     to it and is listed in `tier_review` until `pwc models set-tier` is run on it.
+     The old tiers stay in force, so routing does not stop.
 
 A failure in one step is reported and the next step still runs. Maintenance never
 blocks a spawn: `run_if_due` catches everything and prints a warning.
@@ -226,6 +229,10 @@ def run(*, dry_run: bool = False) -> dict:
     try:
         data, price_changes = models_mod.compute_fetch(data)
         report["price_changes"] = len(price_changes)
+        report["models"] += [
+            {"key": c["key"], "change": f"newer Claude version: {c['new']}",
+             "action": "review its tiers with `pwc models set-tier`"}
+            for c in price_changes if c.get("note") == "newer Claude version"]
     except SystemExit:
         report["price_changes"] = "refresh failed (offline?)"
 
@@ -242,6 +249,8 @@ def run(*, dry_run: bool = False) -> dict:
         _save_marker({"date": date.today().isoformat(), **report})
     report["needs_tiers"] = [r["key"] for r in models_mod.merged_models(data)
                              if r.get("needs_tiers") and not r.get("tiers")]
+    report["tier_review"] = {r["key"]: r["tier_review"]
+                             for r in data.get("models", []) if r.get("tier_review")}
     return report
 
 

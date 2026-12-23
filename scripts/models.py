@@ -68,6 +68,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -138,15 +139,15 @@ _STALE_HOURS = 6.0
 # basis in the overlay `note` so the reasoning outlives the decision.
 _SEED = [
     # key, harness, dispatch model, catalog id, data_ok, tiers
-    ("claude/opus", "claude", "opus", "anthropic/claude-opus-4.8", True,
+    ("claude/opus", "claude", "opus", "anthropic/claude-opus-5.6", True,
      {"code-review": 5, "implementation": 5, "research-writing": 5, "ops-comms": 4}),
-    ("claude/fable", "claude", "fable", "anthropic/claude-fable-5", True,
+    ("claude/fable", "claude", "fable", "anthropic/claude-fable-5.2", True,
      {"code-review": 5, "implementation": 5, "research-writing": 5, "ops-comms": 4}),
-    ("claude/sonnet", "claude", "sonnet", "anthropic/claude-sonnet-5", True,
+    ("claude/sonnet", "claude", "sonnet", "anthropic/claude-sonnet-5.6", True,
      {"code-review": 4, "implementation": 4, "research-writing": 4, "ops-comms": 4}),
-    ("claude/haiku", "claude", "haiku", "anthropic/claude-haiku-4.5", True,
+    ("claude/haiku", "claude", "haiku", "anthropic/claude-haiku-5.5", True,
      {"code-review": 2, "implementation": 2, "research-writing": 2, "ops-comms": 3}),
-    # Not a routing target (superseded by sonnet-5), but real history ran on it and
+    # Not a routing target (superseded by newer Sonnets), but real history ran on it and
     # `pwc cost` must be able to PRICE that history — an unpriceable model silently
     # reports $0.00 against millions of real tokens, which is worse than no number.
     # Rows exist to be priced as well as to be picked.
@@ -521,6 +522,29 @@ def _openrouter_catalog() -> dict[str, dict]:
     return catalog
 
 
+def newest_claude_id(row: dict, catalog: dict) -> str | None:
+    """The newest catalog id of a Claude alias row, if newer than the row's own.
+
+    `claude` lists no models: an alias row (`opus`, `sonnet`, ...) moves to a new
+    version on its own, and only the price catalog shows that it moved. A pinned
+    row such as `claude-sonnet-4-6` is not an alias and is left alone.
+    """
+    family = row.get("model")
+    if row.get("harness") != "claude" or not re.fullmatch(r"[a-z]+", family or ""):
+        return None
+    pattern = re.compile(rf"anthropic/claude-{family}-(\d+)(?:\.(\d+))?")
+
+    def version(cid):
+        m = pattern.fullmatch(cid or "")
+        return (int(m[1]), int(m[2] or 0)) if m else None
+
+    best = max((c for c in catalog if version(c)), key=version, default=None)
+    current = version(row.get("catalog_id"))
+    if best is None or current is None or version(best) <= current:
+        return None
+    return best
+
+
 def compute_fetch(data: dict) -> tuple[dict, list[dict]]:
     """Return (new_table, changes). Pure-ish: does the network read, then diffs.
 
@@ -548,6 +572,16 @@ def compute_fetch(data: dict) -> tuple[dict, list[dict]]:
                 changes.append({"key": key, "field": "catalog_id", "old": None,
                                 "new": matched})
                 row["catalog_id"] = matched
+
+        # A newer Claude version moves the price join. Tiers stay as they are,
+        # and `tier_review` stays on the row until `set-tier` clears it.
+        newer = newest_claude_id(row, catalog)
+        if newer:
+            changes.append({"key": key, "field": "catalog_id",
+                            "old": row["catalog_id"], "new": newer,
+                            "note": "newer Claude version"})
+            row["tier_review"] = f"{row['catalog_id']} -> {newer}"
+            row["catalog_id"] = newer
 
         # objective columns from the catalog
         entry = catalog.get(row.get("catalog_id"))
@@ -682,6 +716,9 @@ def cmd_set_tier(args):
     if args.note:
         ov["note"] = args.note
     ov["updated_at"] = now_iso()
+    for row in data["models"]:
+        if row.get("key") == args.key:
+            row.pop("tier_review", None)
     save(data)
     emit({"key": args.key, "domain": args.domain, "old": old, "new": args.tier,
           "note": ov.get("note"), "overlay": ov})
