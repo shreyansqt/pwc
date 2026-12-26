@@ -96,6 +96,8 @@ Three parts:
   the T3 desktop and phone apps show. Archive finished threads in the app.
   To get a webhook the moment a thread finishes or waits for input (instead of
   polling), run `t3-notify`: see [docs/t3-notify.md](docs/t3-notify.md).
+  To stop the running turn of a worker, run `pwc interrupt <thread>`:
+  see [docs/t3-interrupt.md](docs/t3-interrupt.md).
 - `pgrep` (standard on macOS) — for worker-status checks.
 
 ## Use
