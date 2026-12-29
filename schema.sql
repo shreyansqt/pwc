@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS tasks (
                                                -- sources.json "runhosts"); NULL = this machine.
                                                -- Remote workers run inside tmux over SSH, so they
                                                -- survive the laptop sleeping.
+  owner         TEXT,                          -- who the task belongs to; NULL = unset. An
+                                               -- informational tag, not access control.
   workdir       TEXT,                          -- resolved cwd for dispatch/resume
   inline        INTEGER NOT NULL DEFAULT 0,    -- 1 = handled inline (informational)
   created_at    TEXT NOT NULL,                 -- ISO8601 UTC

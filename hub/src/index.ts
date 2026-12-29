@@ -34,6 +34,7 @@ interface TaskRow {
 	harness: string | null;
 	model: string | null;
 	runhost: string | null;
+	owner: string | null;
 	workdir: string | null;
 	inline: number;
 	created_at: string;
@@ -56,6 +57,7 @@ interface SummaryRow {
 	harness: string | null;
 	model: string | null;
 	runhost: string | null;
+	owner: string | null;
 	last_event_at: string | null;
 }
 
@@ -82,7 +84,7 @@ interface EventRow {
 // _SUMMARY_COLS.
 const SUMMARY_COLS =
 	'id, type, title, status, snoozed_until, priority, parked, parked_reason, ' +
-	'archived_at, workdir, session_id, harness, model, runhost, last_event_at';
+	'archived_at, workdir, session_id, harness, model, runhost, owner, last_event_at';
 
 // ── errors ─────────────────────────────────────────────────────────────────
 
@@ -164,6 +166,8 @@ interface SummaryBody {
 	all?: boolean;
 	archived?: boolean;
 	done_within_days?: number;
+	owner?: string | null;
+	include_unowned?: boolean;
 }
 interface DetailBody {
 	task: string;
@@ -194,6 +198,7 @@ interface AddTaskBody {
 	harness?: string | null;
 	model?: string | null;
 	runhost?: string | null;
+	owner?: string | null;
 	parked?: boolean;
 	parked_reason?: string | null;
 	inline?: boolean;
@@ -209,6 +214,7 @@ interface UpdateTaskBody {
 	harness?: string | null;
 	model?: string | null;
 	runhost?: string | null;
+	owner?: string | null;
 	parked_reason?: string | null;
 	parked?: 0 | 1 | null;
 }
@@ -269,6 +275,7 @@ function omitWorkspace<T extends Record<string, unknown>>(row: T): Omit<T, 'work
 // ── ops ──────────────────────────────────────────────────────────────────--
 
 async function opSummary(db: D1Database, workspace: string, body: Partial<SummaryBody>): Promise<SummaryRow[]> {
+	if (body.include_unowned && !body.owner) fail('--include-unowned requires --owner');
 	const now = nowIso();
 	await db.batch([
 		db.prepare("INSERT INTO events (workspace, task_id, at, source, kind, detail) SELECT workspace, id, ?, 'system', 'status', 'snooze expired; status -> pending' FROM tasks WHERE workspace = ? AND status = 'snoozed' AND snoozed_until IS NOT NULL AND julianday(snoozed_until) <= julianday(?)").bind(now, workspace, now),
@@ -287,6 +294,10 @@ async function opSummary(db: D1Database, workspace: string, body: Partial<Summar
 			'WHERE workspace = ? AND archived_at IS NULL ' +
 			"AND (status != 'done' OR COALESCE(updated_at, created_at) >= ?)";
 		params.push(cutoff);
+	}
+	if (body.owner) {
+		where += ` AND (owner = ?${body.include_unowned ? ' OR owner IS NULL' : ''})`;
+		params.push(body.owner.trim());
 	}
 	const { results } = await db
 		.prepare(
@@ -422,9 +433,9 @@ async function opAddTask(db: D1Database, workspace: string, body: Partial<AddTas
 		db
 			.prepare(
 				'INSERT INTO tasks (workspace, id, type, title, status, priority, notes, ' +
-					'  parked, parked_reason, workdir, harness, model, runhost, inline, ' +
-					'  created_at, updated_at, last_event_at) ' +
-					'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+					'  parked, parked_reason, workdir, harness, model, runhost, owner, ' +
+					'  inline, created_at, updated_at, last_event_at) ' +
+					'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
 			)
 			.bind(
 				workspace,
@@ -440,6 +451,7 @@ async function opAddTask(db: D1Database, workspace: string, body: Partial<AddTas
 				body.harness ?? null,
 				body.model ?? null,
 				body.runhost ?? null,
+				body.owner?.trim() || null,
 				body.inline ? 1 : 0,
 				ts,
 				ts,
@@ -476,6 +488,13 @@ async function opUpdateTask(db: D1Database, workspace: string, body: Partial<Upd
 				changes.push(`${field}: ${JSON.stringify(oldVal)} -> ${JSON.stringify(val)}`);
 			}
 		}
+	}
+	// Unlike the fields above, an empty owner clears the column.
+	if (body.owner !== undefined && body.owner !== null) {
+		const owner = body.owner.trim() || null;
+		sets.push('owner = ?');
+		params.push(owner);
+		if (old.owner !== owner) changes.push(`owner: ${JSON.stringify(old.owner)} -> ${JSON.stringify(owner)}`);
 	}
 	if (body.status === 'snoozed' && !body.snoozed_until && !old.snoozed_until) fail('snoozed status requires --snoozed-until');
 	if (body.status && body.status !== 'snoozed') sets.push('snoozed_until = NULL');

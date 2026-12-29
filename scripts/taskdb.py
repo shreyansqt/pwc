@@ -26,7 +26,7 @@ from _common import (READ_OPS, days_ago_iso, emit, fail, multi_workspace_fail,
 # small — one status line's worth per task.
 _SUMMARY_COLS = (
     "id, type, title, status, snoozed_until, priority, parked, parked_reason, "
-    "archived_at, workdir, session_id, harness, model, runhost, last_event_at"
+    "archived_at, workdir, session_id, harness, model, runhost, owner, last_event_at"
 )
 
 
@@ -101,7 +101,10 @@ def cmd_summary(args):
     doubles as a short 'what just finished' timeline. Older done tasks age off on
     their own. `--all` shows every NON-archived task ever, regardless of age.
     `--archived` shows ONLY archived tasks (the off-board set) — archived tasks never
-    appear in the default or `--all` board."""
+    appear in the default or `--all` board. `--owner` keeps one owner's tasks, and
+    `--include-unowned` adds the tasks with no owner."""
+    if args.include_unowned and not args.owner:
+        fail("--include-unowned requires --owner")
     conn = pwc_db.connect(args.workspace)
     with conn:
         now = now_iso()
@@ -123,6 +126,10 @@ def cmd_summary(args):
         where = ("WHERE archived_at IS NULL "
                  "AND (status != 'done' OR COALESCE(updated_at, created_at) >= ?)")
         params.append(cutoff)
+    if args.owner:
+        unowned = " OR owner IS NULL" if args.include_unowned else ""
+        where += f" AND (owner = ?{unowned})"
+        params.append(args.owner.strip())
     rows = conn.execute(
         f"SELECT {_SUMMARY_COLS} FROM tasks {where} "
         "ORDER BY (priority IS NULL), priority, last_event_at DESC",
@@ -251,12 +258,13 @@ def cmd_add_task(args):
         ts = now_iso()
         conn.execute(
             "INSERT INTO tasks (id, type, title, status, priority, notes, "
-            "  parked, parked_reason, workdir, harness, model, runhost, inline, "
-            "  created_at, updated_at, last_event_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "  parked, parked_reason, workdir, harness, model, runhost, owner, "
+            "  inline, created_at, updated_at, last_event_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (tid, args.type, args.title, args.status, args.priority, args.notes,
              1 if args.parked else 0, args.parked_reason, args.workdir,
              args.harness, args.model, args.runhost,
+             (args.owner or "").strip() or None,
              1 if args.inline else 0, ts, ts, ts),
         )
         _insert_event(conn, task_id=tid, source="coordinator", kind="created",
@@ -284,6 +292,13 @@ def cmd_update_task(args):
                 params.append(val)
                 if old[field] != val:
                     changes.append(f"{field}: {old[field]!r} -> {val!r}")
+        # Unlike the fields above, an empty owner clears the column.
+        if args.owner is not None:
+            owner = args.owner.strip() or None
+            sets.append("owner = ?")
+            params.append(owner)
+            if old["owner"] != owner:
+                changes.append(f"owner: {old['owner']!r} -> {owner!r}")
         if args.status == "snoozed" and not args.snoozed_until and not old["snoozed_until"]:
             fail("snoozed status requires --snoozed-until")
         if args.status and args.status != "snoozed":
@@ -758,6 +773,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="show ONLY archived (off-board) tasks instead of the board")
     s.add_argument("--done-within-days", type=float, default=2.0,
                    help="how long a done task stays on the board before aging off (default 2)")
+    s.add_argument("--owner", help="only tasks with this owner")
+    s.add_argument("--include-unowned", action="store_true",
+                   help="with --owner: also show tasks that have no owner")
     s.set_defaults(func=cmd_summary)
 
     s = sub.add_parser("detail")
@@ -803,6 +821,8 @@ def build_parser() -> argparse.ArgumentParser:
                                    "zai/glm-4.7); default = the harness's default")
     s.add_argument("--runhost", help="named machine (sources.json runhosts key) the "
                                      "worker runs on; default = this machine")
+    s.add_argument("--owner", help="who the task belongs to (informational tag); "
+                                   "default = unset")
     s.add_argument("--parked", action="store_true")
     s.add_argument("--parked-reason")
     s.add_argument("--inline", action="store_true")
@@ -819,6 +839,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--harness")
     s.add_argument("--model")
     s.add_argument("--runhost")
+    s.add_argument("--owner", help='who the task belongs to; "" clears it')
     s.add_argument("--parked-reason")
     s.add_argument("--parked", type=int, choices=(0, 1))
     s.set_defaults(func=cmd_update_task)

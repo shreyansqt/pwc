@@ -23,6 +23,8 @@ wrangler d1 execute pwc-hub --remote --file=schema.sql         # apply the schem
 #   wrangler d1 execute pwc-hub --remote --file=../pwc/hub/migrations/0001_snoozed_until.sql
 # After pulling a task_sessions change:
 #   wrangler d1 execute pwc-hub --remote --command "ALTER TABLE task_sessions ADD COLUMN cwd TEXT"
+# For task owners, apply once, BEFORE you deploy the new source:
+#   wrangler d1 execute pwc-hub --remote --file=../pwc/hub/migrations/0002_task_owner.sql
 wrangler secret put PWC_TOKEN                                  # bearer token every caller must send
 # Check existing columns before deploying source that uses them:
 wrangler d1 execute pwc-hub --remote --command "PRAGMA table_info(task_sessions)"

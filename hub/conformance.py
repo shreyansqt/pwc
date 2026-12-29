@@ -62,6 +62,13 @@ SEQUENCE: list[list[str]] = [
     ["parked-aging", "--threshold-days", "0"],
     ["events", "--since", "2000-01-01T00:00:00Z"],
     ["detail", "--task", "CONF-1"],
+    ["update-task", "--task", "CONF-1", "--owner", "Sam"],
+    ["add-task", "--task", "CONF-OWNED", "--type", "local", "--title", "Owned task",
+     "--owner", "Robin"],
+    ["summary", "--owner", "Sam"],
+    ["summary", "--owner", "Sam", "--include-unowned"],
+    ["update-task", "--task", "CONF-1", "--owner", ""],
+    ["detail", "--task", "CONF-1"],
     ["export"],
 ]
 

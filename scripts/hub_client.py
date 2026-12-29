@@ -75,6 +75,23 @@ def call(op: str, payload: dict, store: dict):
              f"hub-backed and needs network for task-database operations")
 
 
+def _require_owner_support(op: str, payload: dict, result) -> None:
+    """An older hub ignores unknown fields and still answers 200. Fail loudly
+    instead of showing an unfiltered board or dropping an owner silently."""
+    if payload.get("owner") is None:
+        return
+    if op == "summary":
+        rows = result
+    elif op in ("add-task", "update-task"):
+        rows = [result]
+    else:
+        return
+    if any("owner" not in row for row in rows):
+        fail("hub: this hub does not support task owners yet, so the owner was "
+             "ignored (other changes in this call were saved). Apply "
+             "hub/migrations/0002_task_owner.sql and redeploy the hub.")
+
+
 def run(op: str, args, store: dict) -> None:
     """Execute one taskdb subcommand against the hub and print its response."""
     payload = {k: v for k, v in vars(args).items() if k not in _SKIP}
@@ -89,4 +106,6 @@ def run(op: str, args, store: dict) -> None:
         payload = read_json_stdin()
     # Re-emit through the same formatter local mode uses, so output is
     # byte-identical between backends (the hub sends compact JSON).
-    emit(call(op, payload, store))
+    result = call(op, payload, store)
+    _require_owner_support(op, payload, result)
+    emit(result)

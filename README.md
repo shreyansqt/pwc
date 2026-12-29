@@ -240,6 +240,22 @@ pwc detail --task t_0007
 pwc --workspace <ws> summary     # or explicit
 ```
 
+## Task owners
+
+A board that several people share can tag each task with an owner. The tag is
+optional and informational. It is not access control, and it does not change who
+can start a worker.
+
+```bash
+pwc add-task --type local --title "Book the room" --owner Sam
+pwc update-task --task book-the-room --owner Robin   # --owner "" clears it
+pwc summary --owner Sam                              # only Sam's tasks
+pwc summary --owner Sam --include-unowned            # plus tasks with no owner
+```
+
+A new database has the column. A local database gains it on first use. A hub
+needs a migration and a redeploy (see `hub/README.md`).
+
 ## Status
 
 v1, built in phases and dogfooded against the `acme` workspace. Two behaviors are
