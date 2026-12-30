@@ -8,7 +8,7 @@
 	//   2. Create the D1 database:      wrangler d1 create pwc-hub
 	//      That prints a database_id — paste it into the d1_databases entry
 	//      below in place of the placeholder.
-	//   3. Apply the schema:            wrangler d1 execute pwc-hub --remote --file=schema.sql
+	//   3. Create the tables:           wrangler d1 migrations apply pwc-hub --remote
 	//   4. Set the bearer token:        wrangler secret put PWC_TOKEN
 	//      (generate one yourself, e.g. `openssl rand -hex 32`; every request
 	//      except GET /health must send `Authorization: Bearer <that token>`)
@@ -28,7 +28,8 @@
 		{
 			"binding": "DB",
 			"database_name": "pwc-hub",
-			"database_id": "<YOUR-D1-DATABASE-ID>"
+			"database_id": "<YOUR-D1-DATABASE-ID>",
+			"migrations_dir": "migrations"
 		}
 	]
 }

@@ -13,30 +13,56 @@ belongs in a private instance repo; see Decision 3 in the design doc.
 
 ## Deploy your own instance
 
+Keep your account id, database id and deploy workflow in a private instance repo,
+checked out next to this one. Its `wrangler.jsonc` points `main` at
+`../pwc/hub/src/index.ts` and `migrations_dir` at `../pwc/hub/migrations`.
+
 ```bash
-# 1. Copy hub/ into your private instance repo, then from there:
-wrangler d1 create pwc-hub                                    # note the printed database_id
-# paste that id into wrangler.jsonc's d1_databases[0].database_id
-wrangler d1 execute pwc-hub --remote --file=schema.sql         # apply the schema
-# An existing database does not pick up new columns from CREATE IF NOT EXISTS.
-# For an existing hub, apply the snooze column once:
-#   wrangler d1 execute pwc-hub --remote --file=../pwc/hub/migrations/0001_snoozed_until.sql
-# After pulling a task_sessions change:
-#   wrangler d1 execute pwc-hub --remote --command "ALTER TABLE task_sessions ADD COLUMN cwd TEXT"
-# For task owners, apply once, BEFORE you deploy the new source:
-#   wrangler d1 execute pwc-hub --remote --file=../pwc/hub/migrations/0002_task_owner.sql
-wrangler secret put PWC_TOKEN                                  # bearer token every caller must send
-# Check existing columns before deploying source that uses them:
-wrangler d1 execute pwc-hub --remote --command "PRAGMA table_info(task_sessions)"
-# Confirm `cwd` is present. Apply the migration above if it is missing.
+# from the private instance repo:
+wrangler d1 create pwc-hub            # put the printed database_id in wrangler.jsonc
+wrangler d1 migrations apply pwc-hub --remote
+wrangler secret put PWC_TOKEN         # bearer token every caller must send
 wrangler deploy
-# Check a real task that already exists, in each workspace:
-pwc sessions --task <task-id>
+pwc sessions --task <task-id>         # check a real task, in each workspace
 ```
 
-Run `hub/conformance.py` against an empty hub workspace before releasing a hub
-change. It checks `sessions` before and after a session is recorded, including
-its working directory. Do not use a workspace with real tasks.
+## Schema changes
+
+`migrations/` is the only source of the hub schema. To change it, add the next
+numbered file. Never edit a file that a database already ran.
+
+Deploy in this order:
+
+```bash
+wrangler d1 time-travel info pwc-hub            # note the bookmark
+wrangler deployments status                     # note the current version
+python3 ../pwc/hub/baseline.py --remote         # safe to run every time
+wrangler d1 migrations apply pwc-hub --remote
+wrangler deploy
+PWC_HUB_TOKEN=... python3 ../pwc/hub/smoke.py --url https://<your-hub>
+```
+
+`baseline.py` adopts a database that was built by hand, before migrations were
+tracked. It records the migrations whose columns already exist. It stops when the
+tables do not match a known state.
+
+Roll back:
+
+- Source: `wrangler rollback <version-id>`. Migrations here only add, so older
+  source still works with a newer schema.
+- Data: `wrangler d1 time-travel restore pwc-hub --bookmark=<bookmark>`. This
+  also removes every write made after the bookmark.
+
+## Test
+
+```bash
+hub/test_hub.py --wrangler "npx wrangler"
+```
+
+It uses only throwaway local databases. It checks a fresh database with
+`conformance.py`, an upgrade from a hand-built schema, and an unexpected schema.
+Run `conformance.py` against empty or throwaway hub workspaces only, never
+against production.
 
 ## API surface
 

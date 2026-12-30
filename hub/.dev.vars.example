@@ -15,7 +15,7 @@
 # Source these before running any wrangler command in hub/:
 #
 #   export CLOUDFLARE_API_TOKEN=$(cat ~/.config/pwc/cf-api-token)
-#   export CLOUDFLARE_ACCOUNT_ID=0c685faea5fb6c9f889a8f96a9a8e959   # Personal Account
+#   export CLOUDFLARE_ACCOUNT_ID=<your account id>
 #
 # Verify which account you're pointed at BEFORE any destructive command:
 #   npx wrangler d1 list        # should show pwc-hub, not the client's databases

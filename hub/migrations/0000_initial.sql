@@ -1,12 +1,14 @@
--- PWC hub schema (D1). Mirrors the local schema.sql (one DB per workspace) as a
--- single shared D1 database serving many workspaces, distinguished by a
--- `workspace` column added to every table. See docs/hub-design.md, Decision 2.
+-- PWC hub schema (D1), first migration. Later changes are the next numbered files
+-- in this folder; apply them all with `wrangler d1 migrations apply`. Never edit a
+-- migration that a database already ran.
 --
--- D1 manages its own journal mode / durability — no PRAGMA journal_mode here.
--- `PRAGMA foreign_keys` is also omitted: D1 enforces FOREIGN KEY constraints by
--- default, and composite foreign keys (workspace, id) are supported, so child
--- tables declare a real composite FK back to tasks(workspace, id) rather than
--- enforcing the link in code.
+-- It mirrors the local schema.sql (one DB per workspace) as a single shared D1
+-- database serving many workspaces, distinguished by a `workspace` column on every
+-- table. See docs/hub-design.md, Decision 2.
+--
+-- D1 manages its own journal mode / durability, and enforces FOREIGN KEY
+-- constraints by default, so child tables declare a real composite FK back to
+-- tasks(workspace, id).
 
 CREATE TABLE IF NOT EXISTS tasks (
   workspace     TEXT NOT NULL,                -- logical workspace name (e.g. "acme")
@@ -18,7 +20,6 @@ CREATE TABLE IF NOT EXISTS tasks (
   type          TEXT NOT NULL,                 -- jira|pr-review|slack|email|doc|local|...
   title         TEXT NOT NULL,                 -- short description
   status        TEXT NOT NULL DEFAULT 'active',-- active|blocked|awaiting-review|done|gone|...
-  snoozed_until TEXT,                          -- ISO8601 UTC wake time
   priority      INTEGER,                       -- nullable; lower = higher priority
   notes         TEXT,                          -- freeform private notes (detail tier)
   parked        INTEGER NOT NULL DEFAULT 0,    -- 1 = explicitly parked; exempt from staleness sweep
@@ -42,8 +43,6 @@ CREATE TABLE IF NOT EXISTS tasks (
                                                -- sources.json "runhosts"); NULL = this machine.
                                                -- Remote workers run inside tmux over SSH, so they
                                                -- survive the laptop sleeping.
-  owner         TEXT,                          -- who the task belongs to; NULL = unset. An
-                                               -- informational tag, not access control.
   workdir       TEXT,                          -- resolved cwd for dispatch/resume
   inline        INTEGER NOT NULL DEFAULT 0,    -- 1 = handled inline (informational)
   created_at    TEXT NOT NULL,                 -- ISO8601 UTC
@@ -130,7 +129,6 @@ CREATE TABLE IF NOT EXISTS task_sessions (
                                                -- the worker's argv, NOT an iTerm id
   harness    TEXT,                             -- claude|opencode|codex
   model      TEXT,                             -- what it was dispatched with
-  cwd        TEXT,                             -- directory it was started in
   started_at TEXT NOT NULL,                    -- ISO8601 UTC of the dispatch
   PRIMARY KEY (workspace, task_id, session_id),-- a RESUMED session is the SAME row
   FOREIGN KEY (workspace, task_id) REFERENCES tasks(workspace, id) ON DELETE CASCADE

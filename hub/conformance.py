@@ -79,11 +79,20 @@ def _mask_ids(node):
     """Integer `id` values are autoincrement artifacts (D1's counter is global
     per database, a local file's starts at 1) — opaque handles, masked out."""
     if isinstance(node, dict):
-        return {k: ("<ID>" if k == "id" and isinstance(v, int) else _mask_ids(v))
-                for k, v in node.items()}
+        # The hub has no worker_name column.
+        return {k: ("<ID>" if k == "id" and isinstance(v, int)
+                    else _quoting(v) if k == "detail" and isinstance(v, str)
+                    else _mask_ids(v))
+                for k, v in node.items() if k != "worker_name"}
     if isinstance(node, list):
         return [_mask_ids(x) for x in node]
     return node
+
+
+def _quoting(detail: str) -> str:
+    """Change notes quote values the Python way locally and the JSON way on the hub."""
+    detail = re.sub(r"(: |-> )(?:None|null)\b", r"\1none", detail)
+    return detail.replace('"', "'")
 
 
 def normalize(text: str, op: str = ""):

@@ -90,7 +90,7 @@ def _require_owner_support(op: str, payload: dict, result) -> None:
         note = ("the list is not filtered" if op == "summary" else
                 "the owner was not saved, but the rest of this call was")
         fail(f"hub: this hub does not support task owners yet, so {note}. "
-             "Apply hub/migrations/0002_task_owner.sql and redeploy the hub.")
+             "Apply the hub migrations and redeploy the hub (see hub/README.md).")
 
 
 def run(op: str, args, store: dict) -> None:
