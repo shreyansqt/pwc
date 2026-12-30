@@ -21,6 +21,7 @@ Config shape (JSON):
       "email":  {"enabled": false, "id_convention": "email-slug"}
     },
     "id_fallback": "task-slug",
+    "default_owner": "Sam",
     "skill_hints": {
       "pr-review": ["code-review", "request-review"],
       "jira":      ["start-ticket"],
@@ -36,6 +37,10 @@ specifically than the task type. /start-work and spawn read the event first. Wit
 no skill event, /start-work looks up the task's type here and names the matching
 skill in the worker's seed. Configured once at /setup-workspace by scanning the
 available skills. Unknown/extra keys are allowed.
+
+"default_owner" is optional. It is the owner that `pwc add-task` gives a new task
+when it gets no --owner. `--owner ""` leaves that task unset. Without the key, new
+tasks have no owner.
 
 Task ids are meaningful and derived per-source at creation. "id_convention" tells
 /find-work how to build a new task's id from a given source:

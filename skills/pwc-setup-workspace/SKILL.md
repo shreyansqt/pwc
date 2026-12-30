@@ -119,9 +119,15 @@ depends on the exact contents, so it's safe to re-run anytime to adjust.
    connectors, VPN-gated databases, or a browser. A task is routed there via its
    `runhost` field (settable by routing rules or per task).
 
+6d. **Set a default owner (optional)** — only for a board that several people share.
+   Store the name as a top-level `"default_owner"` string. `pwc add-task` uses it
+   when it gets no `--owner`. Skip it for a single-user workspace.
+
 7. **Write the config** by piping the assembled JSON to `pwc sources set --json -`.
    The shape is
-   `{"sources": {"<name>": {"enabled": <bool>, "id_convention": "...", ...params}}, "id_fallback": "task-slug", "skill_hints": {...}, "priority": {"model": "...", "tiers": {...}}, "routing": {...}, "runhosts": {...}}`.
+   `{"sources": {"<name>": {"enabled": <bool>, "id_convention": "...", ...params}}, "id_fallback": "task-slug", "skill_hints": {...}, "priority": {"model": "...", "tiers": {...}}, "routing": {...}, "runhosts": {...}, "default_owner": "<name>"}`.
+   `set` replaces the whole file. On a re-run, start from `pwc sources show` and
+   keep every key that the user did not change.
    Heed any validation warnings it prints (e.g. an enabled source missing a required
    field) and fix them with the user before finishing.
 

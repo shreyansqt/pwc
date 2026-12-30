@@ -454,6 +454,12 @@ grouped rendering.
    then `add-ref --kind identity --ref-type <t> --value <raw-id>` to attach its
    identity reference, then `log-event --kind new-task`. Report back what was queued.
 
+   **Set the owner when the source makes it clear.** Add `--owner <name>` to
+   `add-task` when the work clearly belongs to one person, for example its assignee
+   or the person who says it is theirs. Use the name form the board already has.
+   Otherwise omit `--owner`, so the workspace's `default_owner` applies, if set.
+   Pass `--owner ""` only when the source clearly says the work is shared.
+
    **Store a skill when the task type does not name it.** Read `pwc sources
    skill-hints` with no `--type`. The keys are task types and narrower labels. If a
    label names this work more specifically than the task type, log that label's

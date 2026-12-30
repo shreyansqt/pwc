@@ -18,7 +18,7 @@ import argparse
 import sys
 
 import pwc_db
-from _common import (READ_OPS, days_ago_iso, emit, fail, multi_workspace_fail,
+from _common import (READ_OPS, days_ago_iso, default_owner, emit, fail, multi_workspace_fail,
                      now_iso, read_json_stdin, resolve_task_workspace,
                      store_config, workspace_name, workspaces_below)
 
@@ -822,7 +822,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--runhost", help="named machine (sources.json runhosts key) the "
                                      "worker runs on; default = this machine")
     s.add_argument("--owner", help="who the task belongs to (informational tag); "
-                                   "default = unset")
+                                   "default = sources.json default_owner, else unset; "
+                                   '"" = unset')
     s.add_argument("--parked", action="store_true")
     s.add_argument("--parked-reason")
     s.add_argument("--inline", action="store_true")
@@ -1041,6 +1042,11 @@ def main(argv=None):
         if roots:
             _multi_workspace(args, roots)
             return
+
+    # Resolved here, before the local/hub split, so both stores behave the same.
+    # An explicit --owner "" is not None, so it stays unset.
+    if args.cmd == "add-task" and args.owner is None:
+        args.owner = default_owner(args.workspace)
 
     # Hub-backed workspace? Route the operation over HTTPS instead of local
     # sqlite — the response is byte-compatible, so nothing downstream can tell.

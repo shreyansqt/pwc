@@ -277,7 +277,14 @@ On startup:
    Single-workspace output carries **no** `workspace` key and renders exactly as it
    always has — one table, no heading. Standing in a workspace changes nothing.
 
-   Main table columns, in this exact order:
+   **Owners.** When any row of the board has an `owner`, add an `Owner` column after
+   `ID` in every table, and show `—` for a row with no owner. When no row has one,
+   leave the column out. Show all owners by default. Only when the user asks for one
+   person's work, run `pwc summary --owner <name> --include-unowned`. That keeps the
+   tasks with no owner, and you say so in the briefing. Drop `--include-unowned` only
+   when the user asks for that person's tasks alone.
+
+   Main table columns, in this exact order (plus `Owner`, as above):
 
    | # | Status | Pri | ID | Dir | Where | Desc |
 

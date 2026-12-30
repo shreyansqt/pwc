@@ -157,6 +157,8 @@ of the way.
    create a convenience copy in the coordinator's current workspace. If a task was
    already created on the wrong board, recreate it with its refs on the correct board,
    then archive the misplaced row with a reason.
+   Keep the owner on the new task: pass `--owner` with the old value, or `--owner ""`
+   when the old task had none.
 
    This exact cwd must be reused verbatim on any later resume — the session transcript
    is keyed by it.

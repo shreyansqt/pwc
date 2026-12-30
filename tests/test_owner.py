@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import hub_client
+import taskdb
 
 PWC = Path(__file__).resolve().parents[1] / 'bin' / 'pwc'
 
@@ -36,6 +37,47 @@ def test_owner_set_filter_and_clear(tmp_path):
     assert (updated['owner'], updated['status']) == ('Sam', 'pending')
     assert run(tmp_path, 'update-task', '--task', 'open-task', '--priority', '1')['owner'] == 'Sam'
     assert run(tmp_path, 'update-task', '--task', 'open-task', '--owner', '')['owner'] is None
+
+
+def configure(root, content):
+    (root / '.pwc' / 'sources.json').write_text(content)
+
+
+def test_default_owner(tmp_path):
+    run(tmp_path, 'init')
+    assert add(tmp_path, 'no-config')['owner'] is None
+    configure(tmp_path, '{"sources": {}}')
+    assert add(tmp_path, 'no-key')['owner'] is None
+    configure(tmp_path, '{"sources": {}, "default_owner": "Sam"}')
+    assert add(tmp_path, 'defaulted')['owner'] == 'Sam'
+    assert add(tmp_path, 'explicit', '--owner', 'Robin')['owner'] == 'Robin'
+    assert add(tmp_path, 'shared', '--owner', '')['owner'] is None
+    updated = run(tmp_path, 'update-task', '--task', 'shared', '--priority', '1')
+    assert updated['owner'] is None
+
+
+def test_default_owner_with_a_broken_or_wrong_config(tmp_path):
+    run(tmp_path, 'init')
+    configure(tmp_path, 'not json')
+    assert add(tmp_path, 'still-added')['owner'] is None
+    configure(tmp_path, '{"sources": {}, "default_owner": 1}')
+    with pytest.raises(subprocess.CalledProcessError):
+        add(tmp_path, 'rejected')
+
+
+@pytest.mark.parametrize('extra, expected', [([], 'Sam'), (['--owner', 'Robin'], 'Robin'),
+                                             (['--owner', ''], '')])
+def test_default_owner_is_sent_to_a_hub(tmp_path, monkeypatch, capsys, extra, expected):
+    (tmp_path / '.pwc').mkdir()
+    (tmp_path / '.pwc' / 'store.json').write_text(
+        '{"store": "hub", "url": "https://hub.invalid", "workspace": "acme"}')
+    configure(tmp_path, '{"sources": {}, "default_owner": "Sam"}')
+    sent = []
+    monkeypatch.setattr(hub_client, 'call',
+                        lambda op, payload, store: sent.append(payload) or {'owner': None})
+    taskdb.main(['--workspace', str(tmp_path), 'add-task', '--type', 'local',
+                 '--title', 'x', *extra])
+    assert sent[0]['owner'] == expected
 
 
 def test_include_unowned_needs_owner(tmp_path):

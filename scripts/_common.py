@@ -135,6 +135,30 @@ def config_path(workspace: str | os.PathLike[str] | None = None) -> Path:
     return root / ".pwc" / "sources.json"
 
 
+def default_owner(workspace: str | os.PathLike[str] | None = None) -> str | None:
+    """The owner for a new task when add-task gets no --owner, or None.
+
+    Read from the optional "default_owner" key of <workspace>/.pwc/sources.json.
+    No file or no key means no default. A file that cannot be read only warns,
+    because add-task did not depend on this file before the key existed.
+    """
+    p = config_path(workspace)
+    if not p.exists():
+        return None
+    try:
+        data = _json.loads(p.read_text())
+    except (ValueError, OSError) as e:
+        print(f"pwc: warning: could not read {p}, so no default owner: {e}",
+              file=sys.stderr)
+        return None
+    owner = data.get("default_owner") if isinstance(data, dict) else None
+    if owner is None:
+        return None
+    if not isinstance(owner, str):
+        fail(f'"default_owner" in {p} must be a string')
+    return owner.strip() or None
+
+
 def store_config(workspace: str | os.PathLike[str] | None = None) -> dict:
     """The workspace's task-store config from <workspace>/.pwc/store.json.
 

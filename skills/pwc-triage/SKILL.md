@@ -120,6 +120,12 @@ then ask the user only what genuinely needs a human.
 
    The user may veto any line in the batch; take the batch minus the vetoes.
 
+   **Owners.** When the homework shows that a task with no owner clearly belongs to
+   one person, add `update-task --owner <name>` to the tier 1 batch. Otherwise leave
+   the owner as it is: no owner can mean shared work. A task that triage creates
+   (for example, when it splits one) gets `--owner` on the same rule; without a
+   clear owner, omit it so the workspace's `default_owner` applies.
+
 5. **Log why, not just what.** Every close/archive gets a `log-event` recording the
    *evidence* ("PR #24 merged 2026-06-12", "never opened; superseded by #25"), not just
    "triaged". A year from now the question will be *why did I drop this*, and the

@@ -253,6 +253,17 @@ pwc summary --owner Sam                              # only Sam's tasks
 pwc summary --owner Sam --include-unowned            # plus tasks with no owner
 ```
 
+A workspace can set a default owner for new tasks with a top-level key in its
+`.pwc/sources.json`:
+
+```json
+{"sources": {}, "default_owner": "Sam"}
+```
+
+`pwc add-task` then uses `Sam` when it gets no `--owner`. Use `--owner ""` to
+leave a task unset, for example a shared one. Without the key, new tasks have no
+owner. The key works with a local database and with a hub.
+
 A new database has the column. A local database gains it on first use. A hub
 needs a migration and a redeploy (see `hub/README.md`).
 
