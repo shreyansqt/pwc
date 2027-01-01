@@ -100,6 +100,9 @@ Three parts:
   see [docs/t3-interrupt.md](docs/t3-interrupt.md).
 - `pgrep` (standard on macOS) — for worker-status checks.
 
+`.pwc/launcher.json` is a per-machine setting, because each machine can use a
+different launcher. Add it to the workspace's `.gitignore`.
+
 ## Use
 
 Start a Claude Code session **in the workspace** and:
